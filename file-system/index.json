@@ -1,11 +1,37 @@
 {
   "type": "directory",
   "entries": {
-    "bin": { "type": "directory", "entries": {} },
+    "bin": {
+      "type": "directory",
+      "entries": {
+        "simulate": { "type": "app", "app": "simulate" }
+      }
+    },
     "boot": { "type": "directory", "entries": {} },
     "dev": { "type": "directory", "entries": {} },
-    "etc": { "type": "directory", "entries": {} },
-    "home": { "type": "directory", "entries": {} },
+    "etc": {
+      "type": "directory",
+      "entries": {
+        "simulate.json": { "type": "file", "format": "json", "source": "etc/simulate.json" }
+      }
+    },
+    "home": {
+      "type": "directory",
+      "entries": {
+        "visitors": {
+          "type": "directory",
+          "entries": {
+            "welcome.txt": { "type": "file", "source": "home/visitors/welcome.json" },
+            "notebook": {
+              "type": "directory",
+              "entries": {
+                "welcome.txt": { "type": "file", "source": "home/visitors/notebook/welcome.json" }
+              }
+            }
+          }
+        }
+      }
+    },
     "lib": { "type": "directory", "entries": {} },
     "lib64": { "type": "directory", "entries": {} },
     "logs": { "type": "directory", "entries": {} },
@@ -13,18 +39,7 @@
     "mnt": { "type": "directory", "entries": {} },
     "opt": { "type": "directory", "entries": {} },
     "proc": { "type": "directory", "entries": {} },
-    "root": {
-      "type": "directory",
-      "entries": {
-        "welcome.txt": { "type": "file", "source": "root/welcome.json" },
-        "notebook": {
-          "type": "directory",
-          "entries": {
-            "welcome.txt": { "type": "file", "source": "root/notebook/welcome.json" }
-          }
-        }
-      }
-    },
+    "root": { "type": "directory", "entries": {} },
     "run": { "type": "directory", "entries": {} },
     "sbin": { "type": "directory", "entries": {} },
     "srv": { "type": "directory", "entries": {} },
@@ -37,7 +52,41 @@
         "lib": { "type": "directory", "entries": {} },
         "local": { "type": "directory", "entries": {} },
         "sbin": { "type": "directory", "entries": {} },
-        "share": { "type": "directory", "entries": {} }
+        "share": {
+          "type": "directory",
+          "entries": {
+            "brandonos": {
+              "type": "directory",
+              "entries": {
+                "simulations": {
+                  "type": "directory",
+                  "entries": {
+                    "audio": {
+                      "type": "directory",
+                      "entries": {
+                        "profile.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/audio/profile.json" }
+                      }
+                    },
+                    "computation": {
+                      "type": "directory",
+                      "entries": {
+                        "bubble.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/computation/bubble.json" },
+                        "insertion.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/computation/insertion.json" },
+                        "selection.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/computation/selection.json" }
+                      }
+                    },
+                    "physics": {
+                      "type": "directory",
+                      "entries": {
+                        "projectile.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/physics/projectile.json" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "var": {

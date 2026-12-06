@@ -1,0 +1,15 @@
+{
+  "type": "projectile",
+  "defaults": {
+    "speed": 20,
+    "angle": 45,
+    "height": 0,
+    "gravity": 9.81
+  },
+  "parameters": [
+    { "name": "speed", "short": "s", "description": "Launch speed", "unit": "m/s", "min": 0, "max": 2000 },
+    { "name": "angle", "short": "a", "description": "Launch angle", "unit": "degrees", "min": 0, "max": 90 },
+    { "name": "height", "short": "h", "description": "Launch height", "unit": "m", "min": 0, "max": 20000 },
+    { "name": "gravity", "short": "g", "description": "Gravity", "unit": "m/s²", "min": 0.1, "max": 100 }
+  ]
+}

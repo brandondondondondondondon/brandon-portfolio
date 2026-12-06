@@ -1,0 +1,9 @@
+{
+  "type": "audio-profile",
+  "defaults": {
+    "audio": "ask"
+  },
+  "parameters": [
+    { "name": "audio", "short": "a", "type": "file", "description": "Local audio file", "unit": "", "accept": [".wav", ".mp3"] }
+  ]
+}

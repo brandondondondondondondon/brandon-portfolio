@@ -11,6 +11,9 @@ Follow the commit message convention documented in the README when creating
 commits. Keep this agent file up to date with new project standards and concise,
 verified tips that will help future maintenance.
 
+Before making substantial changes, briefly explain the current system, what you
+plan to change, and why. Give this breakdown before editing, not afterward.
+
 Review the README periodically when working on the project, especially after
 changes to behavior, content organization, setup, testing, or publishing. Compare
 its instructions with the current code and files; correct outdated or missing

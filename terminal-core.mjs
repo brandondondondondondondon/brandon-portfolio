@@ -1,7 +1,9 @@
+import { createSimulationCommand } from "./apps/simulate/command.js";
+
 const NAME = /^[a-zA-Z0-9._-]+$/;
 const SOURCE = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.json$/;
-const COMMANDS = ["help", "ls", "cd", "pwd", "cat", "clear"];
-const HOME = ["root"];
+const COMMANDS = ["help", "ls", "cd", "pwd", "cat", "clear", "simulate"];
+const HOME = ["home", "visitors"];
 
 function validateDirectory(node, path = "") {
   if (!node || node.type !== "directory" || !node.entries || Array.isArray(node.entries) || typeof node.entries !== "object") {
@@ -13,7 +15,9 @@ function validateDirectory(node, path = "") {
     }
     if (entry?.type === "directory") {
       validateDirectory(entry, `${path}/${name}`);
-    } else if (entry?.type !== "file" || typeof entry.source !== "string" || !SOURCE.test(entry.source)) {
+    } else if (entry?.type === "app" && entry.app === "simulate") {
+      continue;
+    } else if (entry?.type !== "file" || typeof entry.source !== "string" || !SOURCE.test(entry.source) || (entry.format !== undefined && entry.format !== "json")) {
       throw new Error(`Invalid file in filesystem index: ${path}/${name}`);
     }
   }
@@ -23,8 +27,12 @@ class PathError extends Error {}
 
 export function createTerminal(root, readFile) {
   validateDirectory(root);
-  if (!Object.hasOwn(root.entries, "root") || root.entries.root.type !== "directory") {
-    throw new Error("Filesystem index must contain the /root home directory");
+  let home = root;
+  for (const part of HOME) {
+    if (!Object.hasOwn(home.entries, part) || home.entries[part].type !== "directory") {
+      throw new Error("Filesystem index must contain the /home/visitors home directory");
+    }
+    home = home.entries[part];
   }
   let current = [...HOME];
 
@@ -55,9 +63,28 @@ export function createTerminal(root, readFile) {
   }
 
   function location() {
-    if (current[0] === HOME[0]) return current.length > 1 ? `~/${current.slice(1).join("/")}` : "~";
+    if (HOME.every((part, index) => current[index] === part)) {
+      return current.length > HOME.length ? `~/${current.slice(HOME.length).join("/")}` : "~";
+    }
     return `/${current.join("/")}`;
   }
+
+  function finishCompletion(input, prefix, matches) {
+    if (!matches.length) return { value: input, matches };
+    let common = matches[0];
+    for (const match of matches.slice(1)) {
+      while (!match.startsWith(common)) common = common.slice(0, -1);
+    }
+    const suffix = matches.length === 1 && !common.endsWith("/") ? " " : "";
+    return { value: prefix + common + suffix, matches };
+  }
+
+  const simulator = createSimulationCommand({
+    resolve,
+    readFile,
+    isPathError: (error) => error instanceof PathError,
+    finishCompletion
+  });
 
   function complete(input) {
     const commandMatch = input.match(/^(\s*)(\S*)$/);
@@ -89,13 +116,7 @@ export function createTerminal(root, readFile) {
       return { value: input, matches: [] };
     }
 
-    if (!matches.length) return { value: input, matches };
-    let common = matches[0];
-    for (const match of matches.slice(1)) {
-      while (!match.startsWith(common)) common = common.slice(0, -1);
-    }
-    const suffix = matches.length === 1 && !common.endsWith("/") ? " " : "";
-    return { value: prefix + common + suffix, matches };
+    return finishCompletion(input, prefix, matches);
   }
 
   async function execute(input) {
@@ -112,11 +133,13 @@ export function createTerminal(root, readFile) {
       return { output: `${command}: expected at most one path` };
     }
     if (command === "help") {
-      return { output: "help          Show available commands\nls [path]     List files and directories\ncd [path]     Change directory\npwd           Show current directory\ncat <path>    Read a file\nclear         Clear the screen\n\nPaths are relative to the current directory. ~ is /root; / is the filesystem root.\nPress Tab to complete commands and paths; press it twice to list matches." };
+      return { output: "help                   Show available commands\nls [path]              List files and directories\ncd [path]              Change directory\npwd                    Show current directory\ncat <path>             Read a file\nsimulate <file> [opts] Run a simulation\nsimulate help <file>   Show simulation parameters\nclear                  Clear the screen\n\nPaths are relative to the current directory. ~ is /home/visitors; / is the filesystem root.\nPress Tab to complete commands and paths; press it twice to list matches." };
     }
     if (command === "pwd") return { output: `/${current.join("/")}` };
     if (command === "clear") return { output: "", clear: true };
-    if (command === "cat" && !args.length) return { output: "cat: missing file operand" };
+    if (["cat", "simulate"].includes(command) && !args.length) return { output: `${command}: missing file operand` };
+
+    if (command === "simulate") return simulator.execute(args);
 
     const path = args[0] || (command === "cd" ? "~" : ".");
     let result;
@@ -132,12 +155,14 @@ export function createTerminal(root, readFile) {
       return { output: "" };
     }
     if (command === "ls") {
-      if (result.node.type === "file") return { output: result.parts.at(-1) };
+      if (result.node.type !== "directory") return { output: result.parts.at(-1) };
       return { output: Object.entries(result.node.entries).map(([name, entry]) => name + (entry.type === "directory" ? "/" : "")).sort().join("  ") };
     }
     if (result.node.type === "directory") return { output: `cat: ${path}: Is a directory` };
+    if (result.node.type === "app") return { output: `cat: ${path}: Is an app` };
     try {
       const data = await readFile(result.node.source);
+      if (result.node.format === "json") return { output: JSON.stringify(data, null, 2) };
       if (!data || typeof data.content !== "string") throw new Error("JSON file must contain a string content property");
       return { output: data.content };
     } catch (error) {
@@ -145,5 +170,5 @@ export function createTerminal(root, readFile) {
     }
   }
 
-  return { execute, complete, location };
+  return { execute, complete, completeSimulation: simulator.complete, location };
 }

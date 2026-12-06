@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="brandonOS: an interactive terminal for Brandon's notebook.">
+  <meta name="description" content="brandonOS: an interactive simulated terminal.">
   <script>
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
@@ -17,20 +17,16 @@
 </head>
 <body>
   <main class="terminal" aria-label="Interactive terminal">
-    <header class="terminal-header">
-      <h1>brandonOS</h1>
-      <span aria-hidden="true">[ terminal ]</span>
-    </header>
     <div class="terminal-screen">
       <div id="output" role="log" aria-live="polite" aria-relevant="additions"></div>
       <form id="command-form" class="command-line" autocomplete="off">
-        <span id="prompt" class="prompt" aria-hidden="true">root@brandonOS:~#</span>
+        <span id="prompt" class="prompt" aria-hidden="true">visitors@brandonOS:~$</span>
         <label class="sr-only" for="command">Terminal command</label>
         <input id="command" type="text" spellcheck="false" autocapitalize="off" disabled>
       </form>
       <noscript>This terminal requires JavaScript. Enable it and reload the page.</noscript>
     </div>
-    <footer class="terminal-footer">SIMULATED TERMINAL <span>TYPE HELP FOR COMMANDS</span></footer>
+    <footer class="terminal-footer">brandonOS <span>TYPE HELP FOR COMMANDS</span></footer>
   </main>
 </body>
 </html>
