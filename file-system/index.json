@@ -1,0 +1,53 @@
+{
+  "type": "directory",
+  "entries": {
+    "bin": { "type": "directory", "entries": {} },
+    "boot": { "type": "directory", "entries": {} },
+    "dev": { "type": "directory", "entries": {} },
+    "etc": { "type": "directory", "entries": {} },
+    "home": { "type": "directory", "entries": {} },
+    "lib": { "type": "directory", "entries": {} },
+    "lib64": { "type": "directory", "entries": {} },
+    "logs": { "type": "directory", "entries": {} },
+    "media": { "type": "directory", "entries": {} },
+    "mnt": { "type": "directory", "entries": {} },
+    "opt": { "type": "directory", "entries": {} },
+    "proc": { "type": "directory", "entries": {} },
+    "root": {
+      "type": "directory",
+      "entries": {
+        "welcome.txt": { "type": "file", "source": "root/welcome.json" },
+        "notebook": {
+          "type": "directory",
+          "entries": {
+            "welcome.txt": { "type": "file", "source": "root/notebook/welcome.json" }
+          }
+        }
+      }
+    },
+    "run": { "type": "directory", "entries": {} },
+    "sbin": { "type": "directory", "entries": {} },
+    "srv": { "type": "directory", "entries": {} },
+    "sys": { "type": "directory", "entries": {} },
+    "tmp": { "type": "directory", "entries": {} },
+    "usr": {
+      "type": "directory",
+      "entries": {
+        "bin": { "type": "directory", "entries": {} },
+        "lib": { "type": "directory", "entries": {} },
+        "local": { "type": "directory", "entries": {} },
+        "sbin": { "type": "directory", "entries": {} },
+        "share": { "type": "directory", "entries": {} }
+      }
+    },
+    "var": {
+      "type": "directory",
+      "entries": {
+        "cache": { "type": "directory", "entries": {} },
+        "lib": { "type": "directory", "entries": {} },
+        "log": { "type": "directory", "entries": {} },
+        "tmp": { "type": "directory", "entries": {} }
+      }
+    }
+  }
+}
