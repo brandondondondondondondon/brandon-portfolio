@@ -1,0 +1,126 @@
+import { accountDate } from "./account.js";
+import { PROFILE_SAMPLE, parseProfileFiles, simulateProfiles } from "./profile.js";
+import { appendFinanceChart } from "./ui.js";
+
+const money = (value) => `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+class FinanceProfile extends HTMLElement {
+  constructor() {
+    super();
+    this.generation = 0;
+  }
+
+  connectedCallback() {
+    this.values = JSON.parse(this.getAttribute("values"));
+    this.accepted = JSON.parse(this.getAttribute("accept"));
+    this.status = document.createElement("p");
+    this.status.setAttribute("aria-live", "polite");
+    this.result = document.createElement("div");
+    this.append(this.status, this.result);
+    if (this.values.file !== "ask") {
+      this.loadSample();
+      return;
+    }
+    this.status.textContent = "Opening the profile file picker...";
+    this.input = document.createElement("input");
+    this.input.type = "file";
+    this.input.hidden = true;
+    this.input.multiple = true;
+    this.input.accept = this.accepted.join(",");
+    this.input.addEventListener("change", () => this.loadFiles());
+    this.input.addEventListener("cancel", () => { this.status.textContent = "No profiles selected. Run the simulation again to choose files."; });
+    this.append(this.input);
+    try {
+      if (navigator.userActivation?.isActive === false) throw new Error("The browser requires a user gesture to open the file picker.");
+      if (typeof this.input.showPicker === "function") this.input.showPicker();
+      else this.input.click();
+    } catch (error) {
+      console.error("Unable to open profile file picker:", error);
+      this.status.setAttribute("role", "alert");
+      this.status.textContent = `Unable to open the file picker: ${error.message} Run the simulation again to retry.`;
+    }
+  }
+
+  disconnectedCallback() { this.generation++; }
+
+  async loadFiles() {
+    const files = Array.from(this.input.files);
+    if (!files.length) return;
+    await this.load(async () => {
+      if (files.length > 20) throw new Error("Choose at most 20 profiles.");
+      return Promise.all(files.map(async (file) => {
+        if (!this.accepted.some((extension) => file.name.toLowerCase().endsWith(extension))) throw new Error(`Unsupported file: ${file.name}.`);
+        if (file.size > 5 * 1024 * 1024) throw new Error(`${file.name}: file must be 5 MB or smaller.`);
+        return { name: file.name, text: await file.text() };
+      }));
+    }, "Reading profiles locally...", "Profiles analyzed locally.");
+  }
+
+  async loadSample() {
+    await this.load(async () => {
+      if (this.values.file !== PROFILE_SAMPLE) throw new Error("Unknown bundled profile.");
+      const response = await fetch(new URL(PROFILE_SAMPLE, document.baseURI));
+      if (!response.ok) throw new Error(`Unable to load bundled profile (HTTP ${response.status}).`);
+      return [{ name: PROFILE_SAMPLE, text: await response.text() }];
+    }, "Loading bundled profile...", "Bundled profile analyzed.");
+  }
+
+  async load(read, loading, success) {
+    const generation = ++this.generation;
+    this.status.textContent = loading;
+    this.status.removeAttribute("role");
+    this.result.replaceChildren();
+    try {
+      const files = await read();
+      if (!this.isConnected || generation !== this.generation) return;
+      if (files.some((file) => file.text.length > 5 * 1024 * 1024)) throw new Error("Each profile must be 5 MB or smaller.");
+      const simulation = simulateProfiles(parseProfileFiles(files), this.values);
+      const start = accountDate(simulation.points[0].serial), end = accountDate(simulation.points.at(-1).serial);
+      const summaryText = `Profile simulation: ${start} to ${end} (${simulation.points.length} months), seed ${this.values.seed}. Illustrative estimates, not financial advice.`;
+      this.status.textContent = success;
+      if (this.getAttribute("output") !== "animation") {
+        const summary = document.createElement("p");
+        summary.textContent = summaryText;
+        const table = document.createElement("table");
+        const caption = document.createElement("caption");
+        caption.textContent = "Property values and cumulative changes";
+        table.append(caption);
+        const header = document.createElement("tr");
+        for (const label of ["Property", "Final value", "Total increases", "Total decreases"]) {
+          const cell = document.createElement("th");
+          cell.textContent = label;
+          cell.setAttribute("scope", "col");
+          header.append(cell);
+        }
+        table.append(header);
+        for (const [name, value] of Object.entries(simulation.state)) {
+          const row = document.createElement("tr");
+          for (const text of [name, money(value), money(simulation.totals[name].added), money(simulation.totals[name].removed)]) {
+            const cell = document.createElement("td");
+            cell.textContent = text;
+            row.append(cell);
+          }
+          table.append(row);
+        }
+        this.result.append(summary, table);
+      }
+      if (this.getAttribute("output") !== "summary") {
+        appendFinanceChart(this.result, {
+          label: "Profile properties",
+          calculate: () => simulation,
+          summary: () => summaryText,
+          chart: { series: simulation.chart.map((name) => [name, name]), start, end, time: "month" }
+        }, this.values, { size: this.getAttribute("size") });
+      }
+    } catch (error) {
+      if (!this.isConnected || generation !== this.generation) return;
+      console.error("Profile simulation failed:", error);
+      this.result.replaceChildren();
+      this.status.setAttribute("role", "alert");
+      this.status.textContent = `Unable to simulate profiles: ${error.message}`;
+      if (this.input) this.input.value = "";
+    }
+  }
+}
+
+customElements.define("finance-profile", FinanceProfile);

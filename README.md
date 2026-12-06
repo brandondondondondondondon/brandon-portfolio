@@ -2,7 +2,8 @@
 
 A static, browser-based terminal for a personal notebook. Its filesystem is
 read-only and simulated; it cannot browse the visitor's device or run real
-shell programs. Audio analysis can read a file the visitor explicitly selects.
+shell programs. Audio and financial simulations can read files the visitor
+explicitly selects.
 The site builds with Vite; animations use Motion Canvas.
 
 ## Run locally
@@ -30,7 +31,7 @@ The terminal starts in the visitor's home directory, `/home/visitors` (shown as 
 prompt). The simulated filesystem root is `/`; its Linux-style system
 directories include placeholders. `/var/log` and `/logs` are separate empty
 directories. Type `help` for the supported commands (`ls`, `cd`, `pwd`, `cat`,
-`simulate`, and `clear`). For example:
+`man`, `simulate`, and `clear`). For example:
 
 ```text
 cd notebook
@@ -44,6 +45,11 @@ for command history, Tab for completion, and Tab twice for ambiguous matches.
 Shift+Tab moves focus out of the input.
 
 ## Simulations
+
+Type `man simulate` for the simulator manual, including discovery, shared
+options, and examples. `man` completes available manual names with Tab and
+displays them in terminal history rather than opening a pager. Manuals are
+indexed under `/usr/share/man`; `man` currently documents `simulate`.
 
 Run `simulate help physics/projectile` to list parameters and their short and
 long flags. Simulation Tab completion omits the optional `.json` extension;
@@ -88,6 +94,229 @@ genres. `--size` changes the display width, `--output summary` hides the image,
 and `--output animation` shows only the image. `--max-duration` does not apply
 to this static, full-track visualization.
 
+Financial simulations show estimates and a static timeline:
+
+```text
+simulate finance/loan --principal 300000 --rate 6.5 --months 360
+simulate finance/401k --initial 10000 --contribution 500 --employer 100 --gain 7 --years 30
+simulate finance/account --file ask --project-to 120 --window 12
+```
+
+Use `simulate help finance/loan` or `simulate help finance/401k` for ranges and
+defaults. Loan terms are whole months; the fixed annual rate is divided by 12
+and payments are made monthly. The estimate excludes fees, taxes, insurance,
+extra payments, and per-payment rounding. The chart compares remaining balance
+with cumulative principal and interest paid.
+
+The 401(k) projection uses a constant *effective* annual return converted to an
+equivalent monthly rate. Your and your employer's fixed dollar contributions
+are added at each month end. The summary separates contributions, starting
+balance, and investment growth; the chart shows balance, employee and employer
+contributions, and investment growth separately. It excludes taxes, fees, inflation,
+contribution limits, changing returns, and other plan rules. Returns are not
+guaranteed and the result is not financial advice.
+
+For these static charts, `--output animation` shows only the chart and
+`--max-duration` has no effect; `--size` and `--output summary` work as above.
+
+The account simulation accepts `--file ask` to open a file picker and read a
+local CSV or tab-separated `.tsv` file. If the picker is blocked or cancelled,
+run the command again to retry. The page also loads Google Tag Manager, whose
+configured tags are managed separately. The file must contain one consecutive,
+chronologically ordered row per month, with `year`, `month`, `balance`, and at least one contribution
+and withdrawal column. Column names are case-insensitive; singular or plural
+names and suffixes such as `contribution-self`, `contributions-employer`, and
+`withdrawals-tax` are accepted. All contribution columns are summed, as are
+all withdrawal columns, so do not include both totals and their components.
+Amounts, including withdrawals, must be non-negative; use zero for no activity.
+Currency symbols and thousands separators are supported. In comma-separated
+files, quote amounts containing commas:
+
+```csv
+year,month,contributions-self,contributions-employer,withdrawals,balance
+2026,1,$360,$180,$0,$540
+2026,2,$360,$180,$0,"$1,080"
+```
+
+`--project-to` is the number of additional future months after the input rows;
+60 historical months and `--project-to 120` produce 120 projected months,
+or 180 months total. It defaults to 120 and accepts 1 to 1200 months. `--window 0`
+(the default) uses all history; `--window 12` uses the latest 12 rows to
+estimate monthly contributions, withdrawals, and returns. The implied return
+for a row is `(balance - contributions + withdrawals) / previous balance - 1`,
+assuming cash flows at month-end. The first row has no previous balance; rows
+with a zero previous balance do not supply a return. A selected window may use
+the preceding row outside the window as its starting balance. The arithmetic
+average of measurable monthly returns and average monthly cash flows are held
+constant during projection; the summary shows the number of measurable
+returns. At least one return is required to project. Inconsistent cash flows,
+missing months, or insufficient history produce an error rather than a partial
+projection. Projected withdrawals are capped at the available balance, and
+multiple withdrawal columns share the available amount proportionally. The
+summary reports when capping occurs. Returns can vary and estimates are not
+financial advice.
+
+The account chart shows balance, each contribution and withdrawal column as
+separate cumulative totals, and cumulative net growth / interest. Solid lines
+are historical; dashed lines are projected. Net growth / interest is the
+change in balance excluding cash flows since the first recorded balance; it
+can include fees or other adjustments, not just interest or investment gains.
+The first month's growth is unknown because its starting balance is missing.
+For a positive outstanding debt balance, record new borrowing as contributions
+and payments as withdrawals. Under that convention positive net growth can
+represent interest charged; fees and other adjustments cannot be distinguished
+from interest. When a projected payment exhausts the balance it is capped,
+with later payments capped as well if no new funds are added.
+
+`--account-type auto` (the default) recognizes the bundled samples as debt,
+investment, or deposit accounts. Local files use generic explanations unless
+you specify `--account-type debt`, `investment`, or `deposit`; `generic` forces
+the neutral explanation for any file. This changes labels and guidance, not the
+projection calculation.
+
+The summary annualizes the average monthly return *as if it repeated every
+month* and shows equivalent nominal annual rates for daily, monthly, quarterly,
+and annual compounding. The daily scenario assumes a 365-day year and an
+equal-length average month. These are alternative assumptions, not identified
+account terms: monthly balances cannot uniquely reveal a stated rate or
+compounding frequency. Actual accrual and crediting dates, changing rates,
+cash-flow timing, fees, and rounding can change the result. A 401(k) typically
+has variable investment returns, not a fixed interest rate; the annualized
+average is not its realized historical return or a guaranteed future return.
+
+Try these downloadable, fictional five-year histories:
+
+- [Savings](public/samples/finance/savings.csv): $5,000 initial balance,
+  $250 monthly contributions, approximately 4% effective annual return.
+- [401(k)](public/samples/finance/401k.csv): $20,000 initial balance,
+  $500 monthly employee and $250 employer contributions, with varying
+  positive and negative monthly investment returns.
+- [CD](public/samples/finance/cd.csv): $10,000 initial balance, no additional
+  deposits or withdrawals, approximately 5% effective annual return.
+
+Use any bundled sample directly without opening a file picker:
+
+```text
+simulate finance/account --file samples/finance/savings.csv --project-to 120
+simulate finance/account --file samples/finance/401k.csv --project-to 120
+simulate finance/account --file samples/finance/cd.csv --project-to 120
+```
+
+Tab completes bundled sample paths. Only listed bundled paths are accepted; use
+`--file ask` for files on your computer. The first recorded balance is the
+baseline; the simulator measures returns from the following month. Values are rounded to cents.
+Projecting the CD beyond its sample assumes the same rate continues; it does
+not model maturity, renewal, penalties, or rate changes.
+
+These additional fictional histories cover January 2023 through December 2025:
+
+- [Home mortgage](public/samples/finance/mortgage.csv): $360,000 initial
+  principal, 6.5% nominal annual interest, and $2,275.44 monthly
+  principal-and-interest payments over a 30-year term; no escrow, insurance,
+  or property taxes.
+- [Car loan](public/samples/finance/auto-loan.csv): $30,000 initial principal,
+  7.5% nominal annual interest, and $518.70 monthly payments over 72 months.
+- [Credit card](public/samples/finance/credit-card.csv): $4,200 initial
+  balance, 24.99% nominal annual interest, varying new charges and payments.
+  The balance grows in this example; real cards may calculate interest and
+  minimum payments differently.
+- [401(k) with raises](public/samples/finance/401k-career.csv): $25,000
+  initial balance; monthly employee and employer contributions rise each year
+  from $600 and $300 to $660 and $330, with variable positive and negative returns.
+
+The debt examples use the nominal annual rate divided by 12, month-end flows,
+and balances rounded to cents. These rates are illustrative, not current market
+quotes. Try:
+
+```text
+simulate finance/account --file samples/finance/mortgage.csv --project-to 120
+simulate finance/account --file samples/finance/auto-loan.csv --project-to 120
+simulate finance/account --file samples/finance/credit-card.csv --project-to 120
+simulate finance/account --file samples/finance/401k-career.csv --project-to 120
+simulate finance/account --file ask --account-type debt --project-to 120
+```
+
+### Behavior-driven financial profiles
+
+`finance/profile` simulates named monetary properties from one or more
+behavior CSV/TSV profiles. This is separate from the historical account
+projection above. Try the fictional bundled profile:
+
+```text
+simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --month 1 --months 120 --seed 1 --chart free_money,401k_trad
+simulate finance/profile --file samples/finance/profiles/example.csv --set salary:120000 --chart free_money,salary,401k_trad
+simulate finance/profile --file ask --months 120 --chart free_money,401k_trad
+```
+
+`--file ask` opens a picker that accepts multiple files. For an example split
+into separate profiles, download and select
+[income](public/samples/finance/profiles/01-income.csv),
+[investment](public/samples/finance/profiles/02-investment.csv), and
+[expenses](public/samples/finance/profiles/03-expenses.csv) together. Files
+are processed in picker order, then rows in file order. A profile can define
+multiple properties, and a property referenced in one file can be defined
+in another. Files are read locally; separately managed page tags still apply.
+
+The chart plots month-end values. The default chart is cumulative
+`free_money`; use `--chart` for up to 12 comma-separated properties. The
+table reports final values and cumulative increases and decreases, including
+investment growth and changes caused by `set`, not just cash flows. A negative
+free-money balance is allowed. `--set` overrides starting values using
+comma-separated `name:value` pairs; the override also takes precedence over
+a monetary `set` in the first simulation month. `--year`, `--month`, and
+`--months` set the start and duration (1–1200 months); `--seed` controls
+repeatable random choices. A later start uses the supplied defaults as its
+starting state; earlier transactions are not replayed.
+
+Each profile needs the columns `year,month,operation,operation_type,target,
+source,value,default`. The optional columns are `target_type`, `from`,
+`condition`, `id`, `limit_function`, `limit`, `weights`, `distribution`,
+`step`, and `default_weight`; use `monetary` for `target_type`. Names use
+letters, digits, or underscores. Every named property needs a numeric `default`
+in at least one row targeting it; conflicting defaults are an error. `self`
+means the target itself as the source. Defaults are starting values, not
+automatic monthly income.
+
+- A specific year starts a recurring behavior in that year; `*` means all
+  years. A month number runs each year in that month; `*` runs every month.
+  Exception: `set,monetary` runs once in its exact year and month.
+- A later start year replaces an earlier rule with the same operation,
+  target, source, `from`, and month. Use an optional `id` to distinguish
+  otherwise identical rules; rules with the same `id` and month replace each
+  other. Conflicting rules with the same start year are rejected. Active
+  rules execute in file/row order, so put funding before transfers or expenses.
+- `set` replaces the target; `increase`, `compound`, and `fund` add to it;
+  `deduct` subtracts; `transfer` adds to the target and subtracts from
+  `from` (or `source` if `from` is empty). `fund` creates money without
+  subtracting the source, e.g. salary deposited into free money. Investment
+  growth stays in the investment until transferred out.
+- `monetary` uses `value` as an amount; `percentage` multiplies the source
+  by `value`; `annualized_pct` multiplies the source by `value / 12`.
+  Percentages are decimals: `0.03` is 3%. The example funds free money with
+  annual salary divided by 12, then transfers 10% of annual salary over
+  twelve months into the 401(k). `from` lets salary determine the amount
+  while the transfer subtracts it from free money.
+- `limit_function` `maximum` or `minimum` bounds the resulting target value
+  by `limit`, e.g. cap the salary after a raise. `annual_sum` caps the
+  cumulative amounts of limited rows sharing an operation and target per
+  calendar year; it resets in January. Only rows with `annual_sum` count
+  toward that cap. `under_annual_limit` requires this function;
+  `remaining_balance` transfers the full current `from`/source balance.
+  Flows are not otherwise capped to available funds.
+- To sample a value, put JSON arrays in `value` and `weights` (quote each
+  array in CSV). Weights must be non-negative and their total across possible
+  values must be positive; they are normalized even if they do not sum to one.
+  `distribution=exact` chooses one listed value. `distribution=step` builds
+  a grid from the first to last listed value using a positive `step`; listed
+  values use their supplied weights and unlisted grid values use
+  `default_weight`. Listed values must be increasing and aligned to the grid.
+
+The sample's amounts, annual contribution cap, returns, and salary ceiling are
+fictional, not current tax limits or market forecasts. The simulation does not
+automatically model taxes, employer matching, inflation, legal contribution
+limits, or investment risk. Add behaviors explicitly; results are not financial
+advice.
+
 All simulations accept `--output both|animation|summary` (default `both`),
 `--size small|medium|large` (default `medium`), and `--max-duration` in seconds
 (1 to 60, default 15). For example:
@@ -107,7 +336,7 @@ saved.
 
 The shared `/bin/simulate` app reads `/etc/simulate.json` to find its default
 simulation directory, `/usr/share/brandonos/simulations`. The definitions are
-under its `physics/`, `computation/`, and `audio/` directories; their JSON sets
+under its `physics/`, `computation/`, `audio/`, and `finance/` directories; their JSON sets
 parameter descriptions, ranges, and defaults. Supply an absolute path, `~/`
 path, or a path starting with `./` or `../` to open a definition outside the
 configured directory. The `.json` extension is optional. Simulation types must be
@@ -115,7 +344,7 @@ supported by the app; files cannot execute arbitrary code.
 
 The shared simulator command, path completion, and renderer live in
 `apps/simulate/`. Simulation implementations live in `simulations/physics/`,
-`simulations/computation/`, and `simulations/audio/`. Supported types are
+`simulations/computation/`, `simulations/audio/`, and `simulations/finance/`. Supported types are
 registered in `apps/simulate/registry.js`; the build uses this registry to include their
 projects. Adding a simulation also requires a definition in `file-system/`
 and an entry in the filesystem index; a JSON file alone cannot register a new
@@ -147,7 +376,7 @@ The former notebook page URLs have been replaced by terminal content.
 ## Test
 
 Run `npm test` from the repository root to check terminal behavior, physics
-calculations, sorting behavior, playback, and audio analysis.
+calculations, sorting behavior, playback, audio analysis, and financial projections.
 
 ## Customize the style
 

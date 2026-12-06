@@ -6,6 +6,19 @@ export const OUTPUT_OPTIONS = {
   "max-duration": { min: 1, max: 60, default: 15 }
 };
 
+export function fileChoices(simulation, parameter) {
+  return SIMULATIONS[simulation.type].fileChoices?.[parameter.name] ?? ["ask"];
+}
+
+function validateFileChoice(simulation, parameter, value, flag) {
+  const choices = fileChoices(simulation, parameter);
+  if (!choices.includes(value)) {
+    throw new Error(choices.length === 1
+      ? `${flag} must be ask to choose a file`
+      : `${flag} must be ask or one of: ${choices.filter((choice) => choice !== "ask").join(", ")}`);
+  }
+}
+
 export function simulationParameters(simulation, flags) {
   const definition = Object.hasOwn(SIMULATIONS, simulation?.type) ? SIMULATIONS[simulation.type] : null;
   const expected = definition?.parameters;
@@ -24,6 +37,13 @@ export function simulationParameters(simulation, flags) {
           ? !Array.isArray(parameter.accept) || parameter.accept.length === 0 ||
             !Array.isArray(definition.fileExtensions?.[parameter.name]) ||
             parameter.accept.some((extension) => !definition.fileExtensions[parameter.name].includes(extension))
+          : type === "choice"
+          ? !Array.isArray(parameter.choices) || parameter.choices.length === 0 ||
+            new Set(parameter.choices).size !== parameter.choices.length ||
+            !Array.isArray(definition.parameterChoices?.[parameter.name]) ||
+            parameter.choices.some((choice) => typeof choice !== "string" || !definition.parameterChoices[parameter.name].includes(choice))
+          : type === "text"
+          ? false
           : !Number.isFinite(parameter.min) || !Number.isFinite(parameter.max) || parameter.min > parameter.max) ||
         (type === "number-list" && (!Number.isInteger(parameter.minItems) || !Number.isInteger(parameter.maxItems) ||
           parameter.minItems < 1 || parameter.maxItems < parameter.minItems))) {
@@ -57,7 +77,13 @@ export function simulationParameters(simulation, flags) {
         options[name] = duration;
       }
     } else if (parameter.type === "file") {
-      if (raw !== "ask") throw new Error(`${flag} must be ask to choose a file`);
+      validateFileChoice(simulation, parameter, raw, flag);
+      values[name] = raw;
+    } else if (parameter.type === "choice") {
+      if (!parameter.choices.includes(raw)) throw new Error(`${flag} must be one of: ${parameter.choices.join(", ")}`);
+      values[name] = raw;
+    } else if (parameter.type === "text") {
+      if (raw === undefined || raw.trim() === "") throw new Error(`${flag} requires a value`);
       values[name] = raw;
     } else if (parameter.type === "number-list") {
       if (raw === undefined || raw.split(",").some((item) => item.trim() === "" || !Number.isFinite(Number(item)))) {
@@ -72,7 +98,11 @@ export function simulationParameters(simulation, flags) {
   for (const parameter of simulation.parameters) {
     const value = values[parameter.name];
     if (parameter.type === "file") {
-      if (value !== "ask") throw new Error(`--${parameter.name} must be ask to choose a file`);
+      validateFileChoice(simulation, parameter, value, `--${parameter.name}`);
+    } else if (parameter.type === "choice") {
+      if (!parameter.choices.includes(value)) throw new Error(`--${parameter.name} must be one of: ${parameter.choices.join(", ")}`);
+    } else if (parameter.type === "text") {
+      if (typeof value !== "string" || value.trim() === "") throw new Error(`--${parameter.name} requires a value`);
     } else if (parameter.type === "number-list") {
       if (!Array.isArray(value) || value.length < parameter.minItems || value.length > parameter.maxItems ||
           value.some((item) => !Number.isInteger(item) || item < parameter.min || item > parameter.max)) {
@@ -90,7 +120,11 @@ export function simulationParameters(simulation, flags) {
 export function simulationHelp(argument, simulation, values) {
   const parameters = simulation.parameters.map((item) => {
     const range = item.type === "file"
-      ? `ask to choose ${item.accept.join(" or ")}`
+      ? `ask to choose ${item.accept.join(" or ")}${fileChoices(simulation, item).length > 1 ? `; bundled: ${fileChoices(simulation, item).filter((choice) => choice !== "ask").join(", ")}` : ""}`
+      : item.type === "choice"
+        ? item.choices.join("|")
+      : item.type === "text"
+        ? "text"
       : item.type === "number-list"
         ? `${item.minItems} to ${item.maxItems} comma-separated integers; ${item.min} to ${item.max}`
         : `${item.unit}; ${item.min} to ${item.max}`;

@@ -34,7 +34,7 @@ async function start() {
   append(`brandonOS\nSession: visitors | Home: ${home.output}\nFilesystem: simulated, read-only\nType 'help' for available commands.`);
   input.disabled = false;
   document.addEventListener("click", (event) => {
-    if (event.target !== input && !event.target.closest("simulation-player, audio-profile") && !input.disabled && window.getSelection()?.isCollapsed !== false) {
+    if (event.target !== input && !event.target.closest("simulation-player, audio-profile, account-profile, finance-profile") && !input.disabled && window.getSelection()?.isCollapsed !== false) {
       input.focus({ preventScroll: true });
     }
   });

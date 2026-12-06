@@ -1,0 +1,11 @@
+{
+  "type": "401k",
+  "defaults": { "initial": 0, "contribution": 500, "employer": 0, "gain": 7, "years": 30 },
+  "parameters": [
+    { "name": "initial", "short": "i", "description": "Starting balance", "unit": "dollars", "min": 0, "max": 100000000 },
+    { "name": "contribution", "short": "c", "description": "Your monthly contribution", "unit": "dollars", "min": 0, "max": 1000000 },
+    { "name": "employer", "short": "e", "description": "Employer monthly contribution", "unit": "dollars", "min": 0, "max": 1000000 },
+    { "name": "gain", "short": "g", "description": "Constant effective annual return", "unit": "percent", "min": 0, "max": 30 },
+    { "name": "years", "short": "y", "description": "Investment period (whole years)", "unit": "years", "min": 1, "max": 60 }
+  ]
+}

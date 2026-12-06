@@ -1,0 +1,7 @@
+year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,weights,distribution,step,default_weight
+2026,1,set,monetary,salary,monetary,self,115000,,115000,,,,,,,
+2027,1,increase,percentage,salary,monetary,salary,"[0.03,0.04,0.05,0.10]",,,,maximum,180000,"[0.50,0.33,0.33,0.33]",exact,,
+*,*,fund,annualized_pct,free_money,monetary,salary,1,,0,,,,,,,
+*,*,transfer,annualized_pct,401k_trad,monetary,salary,0.10,,0,free_money,annual_sum,24000,,,,
+*,*,deduct,monetary,free_money,monetary,self,3500,,,,,,,,,
+*,*,compound,percentage,401k_trad,monetary,401k_trad,0.0075,,,,,,,,,

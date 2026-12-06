@@ -1,4 +1,4 @@
-import { OUTPUT_OPTIONS, simulationHelp, simulationParameters } from "./core.js";
+import { fileChoices, OUTPUT_OPTIONS, simulationHelp, simulationParameters } from "./core.js";
 
 export function createSimulationCommand({ resolve, readFile, isPathError, finishCompletion }) {
   async function simulationDirectory() {
@@ -39,7 +39,7 @@ export function createSimulationCommand({ resolve, readFile, isPathError, finish
         ...simulation.parameters.map((parameter) => ({
           name: parameter.name,
           short: parameter.short,
-          choices: parameter.type === "file" ? ["ask"] : null
+          choices: parameter.type === "file" ? fileChoices(simulation, parameter) : parameter.type === "choice" ? parameter.choices : null
         })),
         ...Object.entries(OUTPUT_OPTIONS).map(([name, option]) => ({ name, choices: option.choices }))
       ];

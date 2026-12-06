@@ -1,0 +1,2 @@
+year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,weights,distribution,step,default_weight
+*,*,deduct,monetary,free_money,monetary,self,3500,,,,,,,,,

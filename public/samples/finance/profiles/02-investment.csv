@@ -1,0 +1,3 @@
+year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,weights,distribution,step,default_weight
+*,*,transfer,annualized_pct,401k_trad,monetary,salary,0.10,,0,free_money,annual_sum,24000,,,,
+*,*,compound,percentage,401k_trad,monetary,401k_trad,0.0075,,,,,,,,,

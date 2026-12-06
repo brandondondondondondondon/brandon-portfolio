@@ -1,0 +1,442 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { calculateLoan, calculateRetirement } from "./simulations/finance/math.js";
+import { SIMULATIONS } from "./apps/simulate/registry.js";
+import { accountContext, accountDate, equivalentAnnualRates, parseAccount, projectAccount } from "./simulations/finance/account.js";
+import { parseProfileFiles, simulateProfiles } from "./simulations/finance/profile.js";
+
+function close(actual, expected, tolerance = 0.01) {
+  assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be near ${expected}`);
+}
+
+const profileHeader = "year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,weights,distribution,step,default_weight";
+const profileOptions = { year: 2026, month: 1, months: 2, seed: 1, set: "none", chart: "free_money" };
+function profile(...rows) {
+  return parseProfileFiles([{ name: "test.csv", text: [profileHeader, ...rows].join("\n") }]);
+}
+
+test("profile funding, transfers and expenses accumulate and allow negative free money", () => {
+  const parsed = profile(
+    "2026,1,set,monetary,salary,monetary,self,120000,,120000,,,,,,,",
+    "*,*,fund,annualized_pct,free_money,monetary,salary,1,,0,,,,,,,",
+    "*,*,transfer,annualized_pct,investment,monetary,salary,0.10,,0,free_money,,,,,,",
+    "*,*,deduct,monetary,free_money,monetary,self,3000,,,,,,,,,",
+    "*,*,compound,percentage,investment,monetary,investment,0.01,,,,,,,,,"
+  );
+  const result = simulateProfiles(parsed, profileOptions);
+  assert.equal(result.points.length, 2);
+  close(result.state.free_money, 12000);
+  close(result.state.investment, 2030.1);
+  close(result.totals.free_money.added, 20000);
+  close(result.totals.free_money.removed, 8000);
+  const negative = simulateProfiles(parsed, { ...profileOptions, set: "salary:12000", chart: "free_money,investment" });
+  close(negative.state.free_money, -4200);
+  close(negative.state.salary, 12000);
+});
+
+test("profile rules recur and are replaced, with annual and salary caps", () => {
+  const parsed = profile(
+    "2026,1,set,monetary,salary,monetary,self,100000,,100000,,,,,,,",
+    "2027,1,increase,percentage,salary,monetary,salary,0.10,,,,maximum,115000,,,,",
+    "*,*,fund,annualized_pct,free_money,monetary,salary,1,,0,,,,,,,",
+    "2026,*,transfer,monetary,investment,monetary,free_money,1000,,0,,annual_sum,1500,,,,",
+    "2027,*,transfer,monetary,investment,monetary,free_money,2000,,,,annual_sum,3000,,,,"
+  );
+  const result = simulateProfiles(parsed, { ...profileOptions, months: 36 });
+  close(result.state.salary, 115000);
+  close(result.state.investment, 7500);
+  close(result.points[11].investment, 1500);
+  close(result.points[23].investment, 4500);
+});
+
+test("weighted profile choices are seeded, normalized and support stepped values", () => {
+  const parsed = profile(
+    '2026,1,set,monetary,salary,monetary,self,100000,,100000,,,,,,,',
+    '2027,1,increase,percentage,salary,monetary,salary,"[0.03,0.04,0.05,0.10]",,,,,,"[0.5,0.33,0.33,0.33]",exact,,'
+  );
+  const options = { ...profileOptions, months: 13, chart: "salary" };
+  const first = simulateProfiles(parsed, options);
+  close(first.state.salary, 103000);
+  assert.deepEqual(simulateProfiles(parsed, options).points, first.points);
+  const stepped = profile(
+    '2026,1,set,monetary,salary,monetary,self,100,,100,,,,,,,',
+    '2027,1,increase,percentage,salary,monetary,salary,"[0.01,0.04,0.08]",,,,,,"[0,2,0]",step,0.01,1'
+  );
+  close(simulateProfiles(stepped, options).state.salary, 103);
+  assert.throws(() => profile('2027,1,increase,percentage,salary,monetary,salary,"[0.01,0.04]",,100,,,,"[0,0]",exact,,'), /weight/);
+});
+
+test("combines profiles and validates references, defaults and limits", () => {
+  const parsed = parseProfileFiles([
+    { name: "income.csv", text: `${profileHeader}\n2026,1,set,monetary,salary,monetary,self,120000,,120000,,,,,,,\n*,*,fund,annualized_pct,free_money,monetary,salary,1,,0,,,,,,,` },
+    { name: "savings.csv", text: `${profileHeader}\n*,*,transfer,monetary,savings,monetary,free_money,500,,0,,,,,,,` }
+  ]);
+  const result = simulateProfiles(parsed, { ...profileOptions, chart: "free_money,savings" });
+  close(result.state.free_money, 19000);
+  close(result.state.savings, 1000);
+  assert.throws(() => simulateProfiles(parsed, { ...profileOptions, set: "missing:1" }), /Unknown override/);
+  assert.throws(() => simulateProfiles(parsed, { ...profileOptions, chart: "missing" }), /Unknown chart/);
+  assert.throws(() => profile("*,*,fund,monetary,free_money,monetary,missing,100,,0,,,,,,,"), /missing needs a default/);
+  assert.throws(() => profile("*,*,fund,monetary,free_money,monetary,self,100,,0,,,,,,,\n*,*,fund,monetary,free_money,monetary,self,100,,5,,,,,,,"), /conflicting defaults/);
+  assert.throws(() => parseProfileFiles([{ name: "test.csv", text: `${profileHeader},limt\n*,*,fund,monetary,free_money,monetary,self,100,,0,,,,,,,,` }]), /unknown column limt/);
+});
+
+test("separately identified deductions can affect the same property", () => {
+  const rows = [
+    ["*", "*", "deduct", "monetary", "free_money", "monetary", "self", "100", "", "0", "", "", "", "", "", "", "", "rent"],
+    ["*", "*", "deduct", "monetary", "free_money", "monetary", "self", "200", "", "", "", "", "", "", "", "", "", "food"]
+  ];
+  const parsed = parseProfileFiles([{ name: "expenses.csv", text: [`${profileHeader},id`, ...rows.map((row) => row.join(","))].join("\n") }]);
+  close(simulateProfiles(parsed, profileOptions).state.free_money, -600);
+});
+
+test("annual caps and remaining-balance transfers preserve the unspent amount", () => {
+  const parsed = profile(
+    "2026,1,set,monetary,bonus,monetary,self,100,,100,,,,,,,",
+    "2026,1,transfer,percentage,investment,monetary,bonus,0.5,under_annual_limit,0,,annual_sum,30,,,,",
+    "2026,1,transfer,percentage,free_money,monetary,bonus,1,remaining_balance,0,,,,,,,"
+  );
+  const result = simulateProfiles(parsed, { ...profileOptions, months: 1 });
+  close(result.state.investment, 30);
+  close(result.state.free_money, 70);
+  close(result.state.bonus, 0);
+  const floor = profile("*,*,increase,monetary,free_money,monetary,self,5,,0,,minimum,100,,,,");
+  close(simulateProfiles(floor, { ...profileOptions, months: 1 }).state.free_money, 100);
+});
+
+test("bundled profile demonstrates cumulative free money and investments", async () => {
+  const text = await readFile(new URL("./public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
+  const parsed = parseProfileFiles([{ name: "example.csv", text }]);
+  const result = simulateProfiles(parsed, { ...profileOptions, months: 120, chart: "free_money,401k_trad" });
+  assert.equal(result.points.length, 120);
+  close(result.points[0].free_money, 5125);
+  assert.ok(result.state["401k_trad"] > 0);
+  assert.ok(result.state.salary <= 180000);
+  const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-expenses.csv"].map(async (name) => ({
+    name, text: await readFile(new URL(`./public/samples/finance/profiles/${name}`, import.meta.url), "utf8")
+  })));
+  const combined = simulateProfiles(parseProfileFiles(files), { ...profileOptions, months: 120, chart: "free_money,401k_trad" });
+  close(combined.state.free_money, result.state.free_money);
+  close(combined.state["401k_trad"], result.state["401k_trad"]);
+});
+
+test("loan calculates a fixed-rate amortization and a zero-interest loan", () => {
+  const loan = calculateLoan({ principal: 300000, rate: 6.5, months: 360 });
+  close(loan.payment, 1896.20);
+  close(loan.totalPaid, 682633.47);
+  close(loan.interest, 382633.47);
+  assert.equal(loan.points.at(-1).balance, 0);
+  close(loan.points.at(-1).principalPaid, 300000);
+  const zero = calculateLoan({ principal: 1200, rate: 0, months: 12 });
+  assert.equal(zero.payment, 100);
+  assert.equal(zero.interest, 0);
+  assert.equal(zero.points[6].balance, 600);
+  const high = calculateLoan({ principal: 100000000, rate: 100, months: 600 });
+  close(high.totalPaid, high.payment * 600);
+  close(high.points.at(-1).interest, high.interest);
+  assert.ok(high.points.at(-2).balance < high.payment);
+  assert.throws(() => calculateLoan({ principal: 100, rate: 3, months: 1.5 }), /whole number/);
+});
+
+test("401(k) separates contributions and gains with month-end deposits", () => {
+  const projection = calculateRetirement({ initial: 1000, contribution: 100, employer: 50, gain: 12, years: 1 });
+  const monthlyRate = 1.12 ** (1 / 12) - 1;
+  const expected = 1000 * 1.12 + 150 * (1.12 - 1) / monthlyRate;
+  close(projection.balance, expected, 1e-8);
+  assert.equal(projection.employeeTotal, 1200);
+  assert.equal(projection.employerTotal, 600);
+  assert.equal(projection.contributed, 2800);
+  close(projection.growth, expected - 2800, 1e-8);
+  assert.equal(projection.points.at(-1).balance, projection.balance);
+  assert.equal(projection.points.at(-1).employee, 1200);
+  assert.equal(projection.points.at(-1).employer, 600);
+  close(projection.points.at(-1).growth, projection.growth, 1e-8);
+  const zero = calculateRetirement({ initial: 1000, contribution: 100, employer: 0, gain: 0, years: 1 });
+  assert.equal(zero.balance, 2200);
+  assert.equal(zero.growth, 0);
+  assert.throws(() => calculateRetirement({ initial: 0, contribution: 0, employer: 0, gain: 7, years: 1.5 }), /whole number/);
+});
+
+test("financial summaries include important totals and assumptions", () => {
+  const loan = SIMULATIONS.loan.summary({ principal: 1200, rate: 0, months: 12 });
+  assert.match(loan, /Monthly payment: \$100\.00/);
+  assert.match(loan, /Total interest: \$0\.00/);
+  const retirement = SIMULATIONS["401k"].summary({ initial: 1000, contribution: 100, employer: 50, gain: 0, years: 1 });
+  assert.match(retirement, /Projected balance: \$2,800\.00/);
+  assert.match(retirement, /Your contributions: \$1,200\.00/);
+  assert.match(retirement, /Employer contributions: \$600\.00/);
+  assert.match(retirement, /Excludes taxes, fees, inflation/);
+});
+
+test("projects additional months from tab-separated history with multiple cash flow columns", () => {
+  const rows = ["year\tmonth\tcontributions-self\tcontributions-employer\twithdrawals\tbalance"];
+  for (let month = 0; month < 36; month++) {
+    rows.push(`${2026 + Math.floor(month / 12)}\t${month % 12 + 1}\t$360\t$180\t$0\t$${((month + 1) * 540).toLocaleString("en-US")}`);
+  }
+  const history = parseAccount(rows.join("\n"));
+  const result = projectAccount(history, { "project-to": 120, window: 0 });
+  assert.equal(result.points.length, 156);
+  assert.equal(result.futureMonths, 120);
+  assert.equal(result.monthlyContributions, 540);
+  close(result.monthlyReturn, 0, 1e-12);
+  close(result.balance, 84240);
+  assert.equal(result.points[35].historical, 19440);
+  assert.equal(result.points[35].projected, 19440);
+  assert.equal(result.points[36].historical, null);
+  assert.equal(result.points[35]["flow:contributions-self"], 12960);
+  assert.equal(result.points[35]["flow:contributions-employer"], 6480);
+  assert.equal(result.points.at(-1)["flow:contributions-self"], 56160);
+  assert.equal(result.points.at(-1)["flow:contributions-employer"], 28080);
+  close(result.points.at(-1).growth, 0, 1e-8);
+  assert.equal(accountDate(result.points.at(-1).serial), "2038-12");
+});
+
+test("uses a recent window for cash flows and implied returns", () => {
+  const history = parseAccount('year,month,contribution,withdrawal,balance\n2025,12,100,0,100\n2026,1,100,0,200\n2026,2,200,10,410\n2026,3,200,10,641');
+  const all = projectAccount(history, { "project-to": 2, window: 0 });
+  const recent = projectAccount(history, { "project-to": 2, window: 2 });
+  close(all.monthlyReturn, 0.2 / 3, 1e-12);
+  close(recent.monthlyReturn, 0.1, 1e-12);
+  assert.equal(all.monthlyContributions, 150);
+  assert.equal(recent.monthlyContributions, 200);
+  assert.equal(recent.monthlyWithdrawals, 10);
+  close(recent.balance, (641 * 1.1 + 190) * 1.1 + 190);
+  assert.equal(recent.returnCount, 2);
+});
+
+test("annual rate scenarios represent the same repeated monthly return", () => {
+  const monthly = 1.05 ** (1 / 12) - 1;
+  const rates = equivalentAnnualRates(monthly);
+  close(rates.effective, 0.05, 1e-12);
+  close((1 + rates.daily / 365) ** 365 - 1, 0.05, 1e-12);
+  close((1 + rates.quarterly / 4) ** 4 - 1, 0.05, 1e-12);
+  close((1 + rates.monthly / 12) ** 12 - 1, 0.05, 1e-12);
+  assert.equal(equivalentAnnualRates(0).effective, 0);
+  close(equivalentAnnualRates(-0.02).effective, 0.98 ** 12 - 1, 1e-12);
+  assert.throws(() => equivalentAnnualRates(-1.01), /at least -100%/);
+});
+
+test("five-year sample files parse and project their documented assumptions", async () => {
+  for (const [name, annual, contribution] of [["savings", 0.04, 250], ["cd", 0.05, 0], ["401k", null, 750]]) {
+    const text = await readFile(new URL(`./public/samples/finance/${name}.csv`, import.meta.url), "utf8");
+    const history = parseAccount(text);
+    assert.equal(history.length, 60);
+    assert.equal(accountDate(history[0].serial), "2021-01");
+    assert.equal(accountDate(history.at(-1).serial), "2025-12");
+    const result = projectAccount(history, { "project-to": 120, window: 0 });
+    assert.equal(result.points.length, 180);
+    assert.equal(result.futureMonths, 120);
+    assert.equal(accountDate(result.points.at(-1).serial), "2035-12");
+    assert.equal(result.monthlyContributions, contribution);
+    assert.equal(result.monthlyWithdrawals, 0);
+    if (annual !== null) close(equivalentAnnualRates(result.monthlyReturn).effective, annual, 0.00001);
+    else assert.ok(history.some((row, index) => index > 0 && row.balance < history[index - 1].balance));
+  }
+});
+
+test("three-year scenarios reflect their illustrative cash flows and returns", async () => {
+  for (const [name, rate, payment] of [["mortgage", 0.065 / 12, 2275.44], ["auto-loan", 0.075 / 12, 518.70], ["credit-card", 0.2499 / 12, null], ["401k-career", null, 0]]) {
+    const history = parseAccount(await readFile(new URL(`./public/samples/finance/${name}.csv`, import.meta.url), "utf8"));
+    assert.equal(history.length, 36);
+    assert.equal(accountDate(history[0].serial), "2023-01");
+    assert.equal(accountDate(history.at(-1).serial), "2025-12");
+    const returns = history.slice(1).map((row, index) => (row.balance - row.contributions + row.withdrawals) / history[index].balance - 1);
+    if (rate !== null) {
+      for (const value of returns) close(value, rate, 0.000002);
+      if (payment !== null) {
+        assert.ok(history.every((row) => row.contributions === 0 && row.withdrawals === payment));
+        assert.ok(history.at(-1).balance < history[0].balance);
+      } else {
+        assert.ok(history.every((row) => row.contributions > 0 && row.withdrawals > 0));
+        assert.ok(history.at(-1).balance > history[0].balance);
+      }
+    } else {
+      assert.ok(history.every((row) => row.withdrawals === 0));
+      assert.deepEqual([history[0].contributions, history[12].contributions, history[24].contributions], [900, 945, 990]);
+      assert.ok(returns.some((value) => value < 0) && returns.some((value) => value > 0));
+    }
+    const result = projectAccount(history, { "project-to": 120, window: 0 });
+    assert.equal(result.points.length, 156);
+    if (name === "auto-loan") {
+      assert.equal(result.balance, 0);
+      assert.ok(result.cappedMonths > 0);
+    }
+  }
+});
+
+test("account context recognizes bundled samples and supports explicit overrides", () => {
+  assert.equal(accountContext("samples/finance/mortgage.csv", "auto").type, "debt");
+  assert.equal(accountContext("samples/finance/401k-career.csv", "auto").type, "investment");
+  assert.equal(accountContext("samples/finance/cd.csv", "auto").type, "deposit");
+  assert.equal(accountContext("ask", "auto").type, "generic");
+  assert.equal(accountContext("samples/finance/mortgage.csv", "investment").type, "investment");
+  assert.throws(() => accountContext("ask", "unknown"), /Invalid account type/);
+});
+
+test("separates negative investment changes and caps projected debt payments", () => {
+  const loss = parseAccount("year,month,contributions-self,contributions-employer,withdrawals,balance\n2026,1,100,50,0,1000\n2026,2,100,50,20,930");
+  const projected = projectAccount(loss, { "project-to": 1, window: 0 });
+  assert.equal(projected.points[0].growth, 0);
+  assert.equal(projected.points[1].growth, -200);
+  assert.equal(projected.points[1]["flow:contributions-self"], 200);
+  assert.equal(projected.points[1]["flow:contributions-employer"], 100);
+  assert.equal(projected.points[1]["flow:withdrawals"], 20);
+  close(projected.points[2].growth, -386, 1e-8);
+
+  const debt = parseAccount("year,month,contributions,withdrawals-primary,withdrawals-extra,balance\n2026,1,0,80,20,1000\n2026,2,0,80,20,910");
+  const payoff = projectAccount(debt, { "project-to": 20, window: 0 });
+  assert.equal(payoff.historicalGrowth, 10);
+  assert.equal(payoff.balance, 0);
+  assert.ok(payoff.cappedMonths > 0);
+  close(payoff.points.at(-1)["flow:withdrawals-primary"] + payoff.points.at(-1)["flow:withdrawals-extra"], 200 + payoff.projectedWithdrawals, 1e-8);
+  close(payoff.projectedWithdrawals, 910 + payoff.projectedGrowth, 1e-8);
+});
+
+test("validates account data and reports impossible projections", () => {
+  assert.throws(() => parseAccount("year,month,contributions,withdrawals,balance\n2026,1,100,0,$1,000"), /expected 5 columns/);
+  assert.throws(() => parseAccount("year,month,contributions,withdrawals,balance\n2026,1,100,0,100\n2026,3,100,0,200"), /consecutive/);
+  assert.throws(() => parseAccount("year,month,contributions,withdrawals,balance\n2026,1,-1,0,100"), /non-negative/);
+  assert.throws(() => parseAccount('year,month,contributions,withdrawals,balance\n2026,1,100,0,"100'), /Unclosed/);
+  const one = parseAccount("year,month,contributions,withdrawals,balance\n2026,1,100,0,100");
+  assert.throws(() => projectAccount(one, { "project-to": 2, window: 0 }), /inferable monthly return/);
+  assert.throws(() => projectAccount(one, { "project-to": 1, window: 0 }), /inferable monthly return/);
+  const declining = parseAccount("year,month,contributions,withdrawals,balance\n2026,1,0,10,100\n2026,2,0,10,90");
+  assert.equal(projectAccount(declining, { "project-to": 1, window: 0 }).points.length, 3);
+  assert.throws(() => projectAccount([], { "project-to": 1, window: 0 }), /history must contain/);
+  assert.throws(() => projectAccount(declining, { "project-to": 2, window: 3 }), /Window cannot exceed/);
+  assert.equal(projectAccount(declining, { "project-to": 20, window: 0 }).balance, 0);
+  const zero = parseAccount("year,month,contributions,withdrawals,balance\n2026,1,0,0,0\n2026,2,100,0,110");
+  assert.throws(() => projectAccount(zero, { "project-to": 3, window: 0 }), /zero previous balance/);
+});
+
+test("account source opens the picker or loads a bundled sample and reports errors", async (t) => {
+  class Element {
+    constructor() {
+      this.attributes = {};
+      this.children = [];
+      this.listeners = {};
+      this.isConnected = true;
+    }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    getAttribute(name) { return this.attributes[name]; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    addEventListener(name, callback) { this.listeners[name] = callback; }
+    showPicker() { this.pickerOpened = true; }
+  }
+  const originals = Object.fromEntries(["HTMLElement", "document", "customElements", "navigator"]
+    .map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  let Profile, FinanceProfile;
+  const activation = { isActive: true };
+  try {
+    Object.defineProperties(globalThis, {
+      HTMLElement: { configurable: true, value: Element },
+      document: { configurable: true, value: { createElement: () => new Element(), createElementNS: () => new Element(), baseURI: "https://example.test/portfolio/" } },
+      customElements: { configurable: true, value: { define: (name, type) => {
+        if (name === "account-profile") Profile = type;
+        if (name === "finance-profile") FinanceProfile = type;
+      } } },
+      navigator: { configurable: true, value: { userActivation: activation } }
+    });
+    t.mock.method(console, "error", () => {});
+    let responseOk = true;
+    let responseText = "year,month,contributions,withdrawals,balance\n2026,1,100,0,100\n2026,2,100,0,200";
+    const fetchMock = t.mock.method(globalThis, "fetch", async () => ({
+      ok: responseOk,
+      status: 404,
+      text: async () => responseText
+    }));
+    await import("./simulations/finance/account-ui.js");
+    await import("./simulations/finance/profile-ui.js");
+    const makeProfile = (file = "ask", type = "auto", output = "summary") => {
+      const profile = new Profile();
+      profile.setAttribute("accept", '[".csv",".tsv"]');
+      profile.setAttribute("values", JSON.stringify({ file, "project-to": 1, window: 0, "account-type": type }));
+      profile.setAttribute("output", output);
+      profile.connectedCallback();
+      return profile;
+    };
+    const profile = makeProfile();
+    assert.equal(profile.input.hidden, true);
+    assert.equal(profile.input.pickerOpened, true);
+    profile.input.listeners.cancel();
+    assert.match(profile.status.textContent, /Run the simulation again/);
+    activation.isActive = false;
+    const blocked = makeProfile();
+    assert.equal(blocked.input.pickerOpened, undefined);
+    assert.equal(blocked.status.getAttribute("role"), "alert");
+    assert.match(blocked.status.textContent, /Unable to open the file picker/);
+    const bundled = makeProfile("samples/finance/savings.csv");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(bundled.input, undefined);
+    assert.equal(fetchMock.mock.calls[0].arguments[0].href, "https://example.test/portfolio/samples/finance/savings.csv");
+    assert.match(bundled.result.children[0].textContent, /Projected balance: \$300\.00/);
+    assert.match(bundled.result.children[0].textContent, /3 total months; 1 projected/);
+    assert.match(bundled.result.children[0].textContent, /contributions: \$200\.00 historical \/ \$300\.00 total/);
+    assert.match(bundled.result.children[0].textContent, /Account context: deposit/);
+    const debt = makeProfile("samples/finance/mortgage.csv", "auto", "both");
+    const investment = makeProfile("samples/finance/401k-career.csv", "auto", "both");
+    const override = makeProfile("samples/finance/mortgage.csv", "generic");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(debt.result.children[0].textContent, /Debt: new borrowing/);
+    assert.match(debt.result.children[0].textContent, /including any fees or other adjustments/);
+    assert.match(debt.result.children[1].getAttribute("aria-label"), /Outstanding balance.*Interest \/ adjustments/);
+    assert.match(investment.result.children[0].textContent, /Investment: contributions/);
+    assert.match(investment.result.children[1].getAttribute("aria-label"), /Gains \/ adjustments/);
+    assert.match(override.result.children[0].textContent, /Generic context/);
+    profile.input.files = [{ name: "history.csv", size: 10, text: async () => "year,month,contributions,withdrawals,balance\n2026,1,100,0,100\n2026,2,100,0,200" }];
+    await profile.loadFile();
+    assert.match(profile.result.children[0].textContent, /Account context: generic/);
+    responseOk = false;
+    const missing = makeProfile("samples/finance/cd.csv");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(missing.status.getAttribute("role"), "alert");
+    assert.match(missing.status.textContent, /HTTP 404/);
+    const invalid = makeProfile("../secret.csv");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(invalid.status.textContent, /Unknown bundled account sample/);
+    assert.equal(fetchMock.mock.calls.length, 5);
+    responseOk = true;
+    responseText = "year,month,contributions,withdrawals,balance\n2026,1,150,0,1000\n2026,2,150,20,930";
+    const loss = makeProfile("samples/finance/401k.csv");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(loss.result.children[0].textContent, /Historical net investment gains \/ adjustments after first month: -\$200\.00/);
+
+    const makeFinanceProfile = (file) => {
+      const element = new FinanceProfile();
+      element.setAttribute("accept", '[".csv",".tsv"]');
+      element.setAttribute("values", JSON.stringify({ ...profileOptions, file }));
+      element.setAttribute("output", "summary");
+      element.connectedCallback();
+      return element;
+    };
+    activation.isActive = true;
+    const local = makeFinanceProfile("ask");
+    assert.equal(local.input.multiple, true);
+    assert.equal(local.input.pickerOpened, true);
+    const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-expenses.csv"].map(async (name) => {
+      const text = await readFile(new URL(`./public/samples/finance/profiles/${name}`, import.meta.url), "utf8");
+      return { name, size: text.length, text: async () => text };
+    }));
+    local.input.files = files;
+    await local.loadFiles();
+    assert.match(local.status.textContent, /analyzed locally/);
+    assert.equal(local.result.children[1].children[0].textContent, "Property values and cumulative changes");
+    responseText = await readFile(new URL("./public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
+    const sample = makeFinanceProfile("samples/finance/profiles/example.csv");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(sample.status.textContent, /Bundled profile analyzed/);
+    assert.equal(fetchMock.mock.calls.at(-1).arguments[0].href, "https://example.test/portfolio/samples/finance/profiles/example.csv");
+    local.input.files = [{ name: "broken.txt", size: 1 }];
+    await local.loadFiles();
+    assert.equal(local.status.getAttribute("role"), "alert");
+    assert.match(local.status.textContent, /Unsupported file/);
+  } finally {
+    for (const [name, descriptor] of Object.entries(originals)) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
+});

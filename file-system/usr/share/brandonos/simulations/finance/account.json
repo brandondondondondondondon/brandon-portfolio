@@ -1,0 +1,10 @@
+{
+  "type": "finance-account",
+  "defaults": { "file": "ask", "project-to": 120, "window": 0, "account-type": "auto" },
+  "parameters": [
+    { "name": "file", "short": "f", "type": "file", "description": "Choose a local CSV or TSV file or use a bundled sample", "unit": "", "accept": [".csv", ".tsv"] },
+    { "name": "project-to", "short": "p", "description": "Additional future months after history (whole months)", "unit": "months", "min": 1, "max": 1200 },
+    { "name": "window", "short": "w", "description": "Recent history for averages; 0 uses all (whole months)", "unit": "months", "min": 0, "max": 1200 },
+    { "name": "account-type", "short": "t", "type": "choice", "description": "Context for labels and explanations; auto recognizes bundled samples", "unit": "", "choices": ["auto", "generic", "investment", "deposit", "debt"] }
+  ]
+}

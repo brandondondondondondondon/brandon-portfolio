@@ -55,6 +55,12 @@
         "share": {
           "type": "directory",
           "entries": {
+            "man": {
+              "type": "directory",
+              "entries": {
+                "simulate.txt": { "type": "file", "source": "usr/share/man/simulate.json" }
+              }
+            },
             "brandonos": {
               "type": "directory",
               "entries": {
@@ -73,6 +79,15 @@
                         "bubble.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/computation/bubble.json" },
                         "insertion.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/computation/insertion.json" },
                         "selection.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/computation/selection.json" }
+                      }
+                    },
+                    "finance": {
+                      "type": "directory",
+                      "entries": {
+                        "account.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/finance/account.json" },
+                        "profile.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/finance/profile.json" },
+                        "loan.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/finance/loan.json" },
+                        "401k.json": { "type": "file", "format": "json", "source": "usr/share/brandonos/simulations/finance/401k.json" }
                       }
                     },
                     "physics": {

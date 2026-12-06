@@ -70,6 +70,28 @@ test("handles clear and reports missing or malformed content", async () => {
   assert.match((await malformed.execute("cat welcome.txt")).output, /string content property/);
 });
 
+test("shows and completes application manuals", async () => {
+  const terminal = createTerminal(root, readJSON);
+  const manual = (await terminal.execute("man simulate")).output;
+  assert.match(manual, /SYNOPSIS[\s\S]*simulate help <simulation>/);
+  assert.match(manual, /--output both\|animation\|summary/);
+  assert.match(manual, /simulate finance\/401k/);
+  assert.match(manual, /BEHAVIOR PROFILES[\s\S]*--chart/);
+  assert.equal(manual, (await terminal.execute("cat /usr/share/man/simulate.txt")).output);
+  assert.match((await terminal.execute("help")).output, /man <application>/);
+  assert.deepEqual(terminal.complete("ma"), { value: "man ", matches: ["man"] });
+  assert.deepEqual(terminal.complete("man si"), { value: "man simulate ", matches: ["simulate"] });
+  assert.deepEqual(terminal.complete("man missing"), { value: "man missing", matches: [] });
+  assert.match((await terminal.execute("man")).output, /expected one manual name/);
+  assert.match((await terminal.execute("man simulate extra")).output, /expected one manual name/);
+  assert.match((await terminal.execute("man missing")).output, /No manual entry/);
+  assert.match((await terminal.execute("man ../simulate")).output, /No manual entry/);
+  const broken = createTerminal(root, async () => { throw new Error("HTTP 404"); });
+  assert.match((await broken.execute("man simulate")).output, /Unable to load manual \(HTTP 404\)/);
+  const malformed = createTerminal(root, async () => ({}));
+  assert.match((await malformed.execute("man simulate")).output, /string content property/);
+});
+
 test("rejects malformed or unsafe index entries", () => {
   assert.throws(() => createTerminal({ type: "directory", entries: { "bad file": { type: "file", source: "file.json" } } }, readJSON), /Invalid entry name/);
   assert.throws(() => createTerminal({ type: "directory", entries: { file: { type: "file", source: "../file.json" } } }, readJSON), /Invalid file/);
@@ -188,7 +210,7 @@ test("keeps indexed simulation definitions and registered implementations in syn
   assert.deepEqual([...indexedTypes].sort(), Object.keys(SIMULATIONS).sort(), "registered types must have indexed definitions");
   for (const [type, simulation] of Object.entries(SIMULATIONS)) {
     if (simulation.renderer) {
-      assert.equal(simulation.renderer, "audio", `unsupported renderer for ${type}`);
+      assert.ok(["audio", "finance", "account", "profile"].includes(simulation.renderer), `unsupported renderer for ${type}`);
       continue;
     }
     assert.equal(typeof simulation.project, "string", `missing project for ${type}`);
@@ -196,6 +218,59 @@ test("keeps indexed simulation definitions and registered implementations in syn
       throw new Error(`Missing project for ${type}: ${simulation.project}`, { cause: error });
     });
   }
+});
+
+test("discovers and validates financial simulations", async () => {
+  const terminal = createTerminal(root, readJSON);
+  assert.deepEqual(await terminal.completeSimulation("simulate finance/40"), {
+    value: "simulate finance/401k ", matches: ["401k"]
+  });
+  assert.match((await terminal.execute("simulate help finance/loan")).output, /--principal/);
+  const result = await terminal.execute("simulate finance/401k -c 100 -e 50 -g 0 -y 1 --output summary");
+  assert.equal(result.app, "simulate");
+  assert.equal(result.values.contribution, 100);
+  assert.equal(result.options.output, "summary");
+  assert.match((await terminal.execute("simulate finance/loan --months 1.5")).output, /whole number/);
+  assert.match((await terminal.execute("simulate finance/401k --gain -1")).output, /between 0 and 30/);
+  const account = await terminal.execute("simulate finance/account --file ask --project-to 120 --window 12");
+  assert.equal(account.app, "simulate");
+  assert.equal(account.values.window, 12);
+  assert.equal(account.values["account-type"], "auto");
+  const accountHelp = (await terminal.execute("simulate help finance/account")).output;
+  assert.match(accountHelp, /--project-to/);
+  assert.match(accountHelp, /Additional future months after history/);
+  assert.match(accountHelp, /samples\/finance\/savings\.csv/);
+  assert.match(accountHelp, /--account-type.*auto\|generic\|investment\|deposit\|debt/);
+  assert.equal((await terminal.execute("simulate finance/account -t debt")).values["account-type"], "debt");
+  assert.match((await terminal.execute("simulate finance/account --account-type invalid")).output, /must be one of/);
+  assert.match((await terminal.execute("simulate finance/account --account-type")).output, /must be one of/);
+  assert.match((await terminal.execute("simulate finance/account --project-to 12.5")).output, /whole months/);
+  assert.match((await terminal.execute("simulate finance/account --file data.csv")).output, /must be ask/);
+  assert.match((await terminal.execute("simulate finance/account --file ../samples/finance/cd.csv")).output, /must be ask/);
+  for (const name of ["savings", "401k", "cd", "mortgage", "auto-loan", "credit-card", "401k-career"]) {
+    const sample = await terminal.execute(`simulate finance/account --file samples/finance/${name}.csv --project-to 120`);
+    assert.equal(sample.app, "simulate");
+    assert.equal(sample.values.file, `samples/finance/${name}.csv`);
+  }
+  assert.deepEqual(await terminal.completeSimulation("simulate finance/account --file a"), {
+    value: "simulate finance/account --file ask ", matches: ["ask"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate finance/account --file samples/finance/s"), {
+    value: "simulate finance/account --file samples/finance/savings.csv ", matches: ["samples/finance/savings.csv"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate finance/account --account-type inv"), {
+    value: "simulate finance/account --account-type investment ", matches: ["investment"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate finance/account -t=deb"), {
+    value: "simulate finance/account -t=debt ", matches: ["debt"]
+  });
+  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set salary:120000 --chart free_money,401k_trad");
+  assert.equal(profiles.app, "simulate");
+  assert.equal(profiles.values.set, "salary:120000");
+  assert.match((await terminal.execute("simulate help finance/profile")).output, /--chart/);
+  assert.match((await terminal.execute("simulate finance/profile --set salary:oops")).output, /must be a number/);
+  assert.match((await terminal.execute("simulate finance/profile --months 1.5")).output, /whole number/);
+  assert.match((await terminal.execute("simulate finance/profile --chart free_money,free_money")).output, /unique property names/);
 });
 
 test("accepts ask for a supported audio file parameter", async () => {

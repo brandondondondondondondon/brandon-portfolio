@@ -1,0 +1,9 @@
+{
+  "type": "loan",
+  "defaults": { "principal": 300000, "rate": 6.5, "months": 360 },
+  "parameters": [
+    { "name": "principal", "short": "p", "description": "Amount borrowed", "unit": "dollars", "min": 1, "max": 100000000 },
+    { "name": "rate", "short": "r", "description": "Fixed annual interest rate", "unit": "percent", "min": 0, "max": 100 },
+    { "name": "months", "short": "m", "description": "Repayment term (whole months)", "unit": "months", "min": 1, "max": 600 }
+  ]
+}

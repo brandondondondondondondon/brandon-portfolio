@@ -1,0 +1,232 @@
+import { accountDate, parseTable } from "./account.js";
+
+export const PROFILE_SAMPLE = "samples/finance/profiles/example.csv";
+
+const NAME = /^[a-zA-Z0-9_]+$/;
+const OPERATIONS = ["set", "increase", "compound", "fund", "transfer", "deduct"];
+const TYPES = ["monetary", "percentage", "annualized_pct"];
+
+function number(value, description) {
+  if (value === "" || !Number.isFinite(Number(value))) throw new Error(`${description} must be a number.`);
+  return Number(value);
+}
+
+function list(value, description) {
+  let parsed;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error(`${description} must be a JSON array.`);
+  }
+  if (!Array.isArray(parsed) || !parsed.length || parsed.length > 1001 || parsed.some((item) => typeof item !== "number" || !Number.isFinite(item))) {
+    throw new Error(`${description} must be an array of 1 to 1001 numbers.`);
+  }
+  return parsed;
+}
+
+export function parseProfileFiles(files) {
+  if (!files.length) throw new Error("Choose at least one profile.");
+  const rows = [];
+  const defaults = Object.create(null);
+  for (const { name, text } of files) {
+    const table = parseTable(text.replace(/^\uFEFF/, ""));
+    if (table.length < 2) throw new Error(`${name}: profile needs a header and at least one row.`);
+    const headers = table[0].map((header) => header.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+    const required = ["year", "month", "operation", "operation_type", "target", "source", "value", "default"];
+    const allowed = [...required, "target_type", "from", "condition", "id", "limit_function", "limit", "weights", "distribution", "step", "default_weight"];
+    if (new Set(headers).size !== headers.length || required.some((header) => !headers.includes(header))) {
+      throw new Error(`${name}: profile needs unique columns ${required.join(", ")}.`);
+    }
+    const unknown = headers.find((header) => !allowed.includes(header));
+    if (unknown) throw new Error(`${name}: unknown column ${unknown}.`);
+    for (const [index, fields] of table.slice(1).entries()) {
+      const location = `${name} row ${index + 2}`;
+      if (fields.length !== headers.length) throw new Error(`${location}: column count does not match the header.`);
+      const data = Object.fromEntries(headers.map((header, i) => [header, fields[i]]));
+      const year = data.year === "*" ? null : number(data.year, `${location} year`);
+      const month = data.month === "*" ? null : number(data.month, `${location} month`);
+      if ((year !== null && (!Number.isInteger(year) || year < 1 || year > 9999)) ||
+          (month !== null && (!Number.isInteger(month) || month < 1 || month > 12))) throw new Error(`${location}: invalid year or month.`);
+      if (!OPERATIONS.includes(data.operation) || !TYPES.includes(data.operation_type)) throw new Error(`${location}: unsupported operation or operation type.`);
+      if (!NAME.test(data.target) || ["self", "serial"].includes(data.target) || (data.source !== "self" && !NAME.test(data.source))) throw new Error(`${location}: invalid target or source name.`);
+      if (data.id && !NAME.test(data.id)) throw new Error(`${location}: invalid behavior id.`);
+      if (data.from && !NAME.test(data.from)) throw new Error(`${location}: invalid from property name.`);
+      if (data.target_type && data.target_type !== "monetary") throw new Error(`${location}: only monetary properties are supported.`);
+      if (data.default !== "") {
+        const initial = number(data.default, `${location} default`);
+        if (Object.hasOwn(defaults, data.target) && defaults[data.target] !== initial) throw new Error(`${location}: conflicting defaults for ${data.target}.`);
+        defaults[data.target] = initial;
+      }
+      const values = data.value.startsWith("[") ? list(data.value, `${location} value`) : [number(data.value, `${location} value`)];
+      const weights = data.weights ? list(data.weights, `${location} weights`) : null;
+      if (values.length > 1 && !weights) throw new Error(`${location}: multiple values require weights.`);
+      if (weights && (weights.length !== values.length || weights.some((weight) => weight < 0))) {
+        throw new Error(`${location}: weights must match values and be non-negative.`);
+      }
+      const distribution = data.distribution || "exact";
+      if (!["exact", "step"].includes(distribution)) throw new Error(`${location}: distribution must be exact or step.`);
+      let step = null, defaultWeight = null;
+      if (distribution === "step") {
+        step = number(data.step, `${location} step`);
+        defaultWeight = number(data.default_weight, `${location} default_weight`);
+        if (!weights || step <= 0 || defaultWeight < 0) throw new Error(`${location}: step requires weights, a positive step and non-negative default_weight.`);
+        if (values.some((value, i) => i && value <= values[i - 1])) throw new Error(`${location}: stepped values must be strictly increasing.`);
+        const steps = (values.at(-1) - values[0]) / step;
+        if (steps > 1000 || Math.abs(steps - Math.round(steps)) > 1e-8 ||
+            values.some((value) => Math.abs((value - values[0]) / step - Math.round((value - values[0]) / step)) > 1e-8)) {
+          throw new Error(`${location}: stepped values must align on a grid of at most 1001 values.`);
+        }
+      }
+      const limitFunction = data.limit_function || "";
+      if (!["", "maximum", "minimum", "annual_sum"].includes(limitFunction)) throw new Error(`${location}: unsupported limit_function.`);
+      if (!limitFunction && data.limit) throw new Error(`${location}: limit requires a limit_function.`);
+      const limit = limitFunction ? number(data.limit, `${location} limit`) : null;
+      if (limitFunction === "annual_sum" && limit < 0) throw new Error(`${location}: annual_sum limit cannot be negative.`);
+      if (limitFunction === "annual_sum" && data.operation === "set") throw new Error(`${location}: annual_sum cannot limit a set operation.`);
+      const condition = data.condition || "";
+      if (!["", "remaining_balance", "under_annual_limit"].includes(condition)) throw new Error(`${location}: unsupported condition.`);
+      if (condition === "under_annual_limit" && limitFunction !== "annual_sum") throw new Error(`${location}: under_annual_limit requires annual_sum.`);
+      if (condition === "remaining_balance" && data.operation !== "transfer") throw new Error(`${location}: remaining_balance requires transfer.`);
+      if (data.operation === "set" && data.operation_type === "monetary" && (year === null || month === null)) {
+        throw new Error(`${location}: monetary set requires a specific year and month.`);
+      }
+      if (data.operation === "transfer" && data.source === "self" && !data.from) {
+        throw new Error(`${location}: operation requires a source property.`);
+      }
+      if (data.from && data.operation !== "transfer") throw new Error(`${location}: from is only valid for a transfer.`);
+      if (rows.length >= 500) throw new Error("Profiles may contain at most 500 behavior rows.");
+      const row = { ...data, year, month, values, weights, distribution, step, defaultWeight, limitFunction, limit, condition, location };
+      row.choices = weightedChoices(row);
+      rows.push(row);
+    }
+  }
+  for (const row of rows) {
+    if (!Object.hasOwn(defaults, row.target)) throw new Error(`${row.location}: ${row.target} needs a default in a profile row.`);
+    if (row.source !== "self" && !Object.hasOwn(defaults, row.source)) throw new Error(`${row.location}: ${row.source} needs a default in a profile row.`);
+    if (row.from && !Object.hasOwn(defaults, row.from)) throw new Error(`${row.location}: ${row.from} needs a default in a profile row.`);
+    if (row.operation === "transfer" && (row.from || row.source) === row.target) throw new Error(`${row.location}: transfer source and target must differ.`);
+  }
+  return { rows, defaults };
+}
+
+export function parseOverrides(text) {
+  const overrides = Object.create(null);
+  if (text === "none") return overrides;
+  for (const entry of text.split(",")) {
+    const parts = entry.split(":");
+    if (parts.length !== 2 || !NAME.test(parts[0]) || Object.hasOwn(overrides, parts[0])) throw new Error("Overrides must be unique name:value pairs.");
+    overrides[parts[0]] = number(parts[1], `Override ${parts[0]}`);
+  }
+  return overrides;
+}
+
+export function validateProfileOptions(values) {
+  for (const [name, min, max] of [["year", 1, 9999], ["month", 1, 12], ["months", 1, 1200], ["seed", 0, 4294967295]]) {
+    if (!Number.isInteger(values[name]) || values[name] < min || values[name] > max) throw new Error(`--${name} must be a whole number between ${min} and ${max}.`);
+  }
+  if (values.year * 12 + values.month - 1 + values.months - 1 > 9999 * 12 + 11) throw new Error("Simulation end date exceeds year 9999.");
+  parseOverrides(values.set);
+  const chart = values.chart.split(",");
+  if (chart.length > 12 || chart.some((name) => !NAME.test(name)) || new Set(chart).size !== chart.length) throw new Error("--chart must contain 1 to 12 unique property names.");
+}
+
+function weightedChoices(row) {
+  if (!row.weights) return null;
+  let values = row.values, weights = row.weights;
+  if (row.distribution === "step") {
+    const count = Math.round((values.at(-1) - values[0]) / row.step) + 1;
+    const originals = values;
+    values = Array.from({ length: count }, (_, index) => originals[0] + index * row.step);
+    weights = values.map((value) => {
+      const index = originals.findIndex((original) => Math.abs(original - value) < row.step * 1e-8);
+      return index < 0 ? row.defaultWeight : row.weights[index];
+    });
+  }
+  let total = 0;
+  const cumulative = weights.map((weight) => (total += weight));
+  if (!Number.isFinite(total) || total <= 0) throw new Error(`${row.location}: invalid total weight.`);
+  return { values, cumulative, total };
+}
+
+function weightedValue(row, random) {
+  if (!row.choices) return row.values[0];
+  const choice = random() * row.choices.total;
+  let low = 0, high = row.choices.values.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (choice < row.choices.cumulative[middle]) high = middle;
+    else low = middle + 1;
+  }
+  return row.choices.values[low];
+}
+
+export function simulateProfiles(profile, options) {
+  validateProfileOptions(options);
+  const state = Object.assign(Object.create(null), profile.defaults);
+  const overrides = parseOverrides(options.set);
+  for (const [name, value] of Object.entries(overrides)) {
+    if (!Object.hasOwn(state, name)) throw new Error(`Unknown override property: ${name}.`);
+    state[name] = value;
+  }
+  const chart = options.chart.split(",");
+  for (const name of chart) if (!Object.hasOwn(state, name)) throw new Error(`Unknown chart property: ${name}.`);
+  let seed = options.seed >>> 0;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const start = options.year * 12 + options.month - 1;
+  const totals = Object.fromEntries(Object.keys(state).map((name) => [name, { added: 0, removed: 0 }]));
+  const points = [];
+  let annual = Object.create(null), lastYear = null;
+  for (let offset = 0; offset < options.months; offset++) {
+    const serial = start + offset;
+    const year = Math.floor(serial / 12), month = serial % 12 + 1;
+    if (year !== lastYear) { annual = Object.create(null); lastYear = year; }
+    const selected = new Map();
+    for (const [index, row] of profile.rows.entries()) {
+      if (row.month !== null && row.month !== month) continue;
+      if (row.year !== null && row.year > year) continue;
+      if (row.operation === "set" && row.operation_type === "monetary") {
+        if (row.year !== year || row.month !== month) continue;
+        if (offset === 0 && Object.hasOwn(overrides, row.target)) continue;
+      }
+      const key = row.id ? `id|${row.id}|${row.month ?? "*"}` : `${row.operation}|${row.target}|${row.source}|${row.from || ""}|${row.month ?? "*"}`;
+      const prior = selected.get(key);
+      if (!prior || (row.year ?? 0) > (prior.row.year ?? 0)) selected.set(key, { row, index });
+      else if ((row.year ?? 0) === (prior.row.year ?? 0)) throw new Error(`${row.location}: duplicate active behavior for ${row.target}.`);
+    }
+    const apply = (name, value) => {
+      if (!Number.isFinite(value)) throw new Error(`Property ${name} is too large at ${accountDate(serial)}.`);
+      const delta = value - state[name];
+      totals[name][delta >= 0 ? "added" : "removed"] += Math.abs(delta);
+      if (!Number.isFinite(totals[name].added) || !Number.isFinite(totals[name].removed)) throw new Error(`Property ${name} totals are too large.`);
+      state[name] = value;
+    };
+    for (const { row } of [...selected.values()].sort((a, b) => a.index - b.index)) {
+      const factor = weightedValue(row, random);
+      const source = row.source === "self" ? state[row.target] : state[row.source];
+      let amount = row.condition === "remaining_balance" ? state[row.from || row.source] : row.operation_type === "monetary" ? factor : source * factor / (row.operation_type === "annualized_pct" ? 12 : 1);
+      if (!Number.isFinite(amount)) throw new Error(`${row.location}: calculated amount is too large.`);
+      if (["fund", "transfer", "deduct"].includes(row.operation) && amount < 0) throw new Error(`${row.location}: calculated flow cannot be negative.`);
+      if (row.limitFunction === "annual_sum") {
+        if (amount < 0) throw new Error(`${row.location}: annual_sum cannot limit a negative change.`);
+        const key = `${row.operation}|${row.target}`;
+        amount = Math.min(amount, Math.max(0, row.limit - (annual[key] ?? 0)));
+        annual[key] = (annual[key] ?? 0) + amount;
+      }
+      let result = row.operation === "set" ? amount : row.operation === "deduct" ? state[row.target] - amount : state[row.target] + amount;
+      if (row.limitFunction === "maximum") result = Math.min(result, row.limit);
+      if (row.limitFunction === "minimum") result = Math.max(result, row.limit);
+      if (row.operation === "transfer") {
+        const actual = result - state[row.target];
+        if (actual < 0 || actual > amount + 1e-8) throw new Error(`${row.location}: limit would make the transfer invalid.`);
+        const from = row.from || row.source;
+        apply(from, state[from] - actual);
+      }
+      apply(row.target, result);
+    }
+    points.push({ serial, ...state });
+  }
+  return { points, state, totals, chart };
+}

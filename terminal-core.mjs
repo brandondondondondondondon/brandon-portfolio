@@ -2,7 +2,9 @@ import { createSimulationCommand } from "./apps/simulate/command.js";
 
 const NAME = /^[a-zA-Z0-9._-]+$/;
 const SOURCE = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.json$/;
-const COMMANDS = ["help", "ls", "cd", "pwd", "cat", "clear", "simulate"];
+const COMMANDS = ["help", "ls", "cd", "pwd", "cat", "clear", "man", "simulate"];
+const MANUAL_DIRECTORY = "/usr/share/man";
+const MANUAL_NAME = /^[a-zA-Z0-9_-]+$/;
 const HOME = ["home", "visitors"];
 
 function validateDirectory(node, path = "") {
@@ -89,10 +91,27 @@ export function createTerminal(root, readFile) {
   function complete(input) {
     const commandMatch = input.match(/^(\s*)(\S*)$/);
     const pathMatch = input.match(/^(\s*(ls|cd|cat)\s+)(\S*)$/);
+    const manualMatch = input.match(/^(\s*man\s+)([a-zA-Z0-9_-]*)$/);
     let prefix, fragment, matches;
     if (commandMatch) {
       [, prefix, fragment] = commandMatch;
       matches = COMMANDS.filter((command) => command.startsWith(fragment)).sort();
+    } else if (manualMatch) {
+      [, prefix, fragment] = manualMatch;
+      let directory;
+      try {
+        directory = resolve(MANUAL_DIRECTORY).node;
+      } catch (error) {
+        if (!(error instanceof PathError)) throw error;
+        return { value: input, matches: [] };
+      }
+      if (directory.type !== "directory") return { value: input, matches: [] };
+      matches = Object.entries(directory.entries)
+        .filter(([name, entry]) => entry.type === "file" && entry.format === undefined &&
+          name.endsWith(".txt") && MANUAL_NAME.test(name.slice(0, -4)))
+        .map(([name]) => name.slice(0, -4))
+        .filter((name) => name.startsWith(fragment))
+        .sort();
     } else if (pathMatch) {
       const [, beginning, command, path] = pathMatch;
       if (path === "~") return { value: `${beginning}~/`, matches: ["~/"] };
@@ -133,11 +152,32 @@ export function createTerminal(root, readFile) {
       return { output: `${command}: expected at most one path` };
     }
     if (command === "help") {
-      return { output: "help                   Show available commands\nls [path]              List files and directories\ncd [path]              Change directory\npwd                    Show current directory\ncat <path>             Read a file\nsimulate <file> [opts] Run a simulation\nsimulate help <file>   Show simulation parameters\nclear                  Clear the screen\n\nPaths are relative to the current directory. ~ is /home/visitors; / is the filesystem root.\nPress Tab to complete commands and paths; press it twice to list matches." };
+      return { output: "help                   Show available commands\nls [path]              List files and directories\ncd [path]              Change directory\npwd                    Show current directory\ncat <path>             Read a file\nman <application>      Show an application manual\nsimulate <file> [opts] Run a simulation\nsimulate help <file>   Show simulation parameters\nclear                  Clear the screen\n\nPaths are relative to the current directory. ~ is /home/visitors; / is the filesystem root.\nPress Tab to complete commands and paths; press it twice to list matches." };
     }
     if (command === "pwd") return { output: `/${current.join("/")}` };
     if (command === "clear") return { output: "", clear: true };
     if (["cat", "simulate"].includes(command) && !args.length) return { output: `${command}: missing file operand` };
+
+    if (command === "man") {
+      if (args.length !== 1) return { output: "man: expected one manual name (try: man simulate)" };
+      const name = args[0];
+      if (!MANUAL_NAME.test(name)) return { output: `man: No manual entry for ${name}` };
+      let node;
+      try {
+        node = resolve(`${MANUAL_DIRECTORY}/${name}.txt`).node;
+      } catch (error) {
+        if (!(error instanceof PathError)) throw error;
+        return { output: `man: No manual entry for ${name}` };
+      }
+      if (node.type !== "file" || node.format !== undefined) return { output: `man: No manual entry for ${name}` };
+      try {
+        const data = await readFile(node.source);
+        if (!data || typeof data.content !== "string") throw new Error("JSON file must contain a string content property");
+        return { output: data.content };
+      } catch (error) {
+        return { output: `man: ${name}: Unable to load manual (${error.message})` };
+      }
+    }
 
     if (command === "simulate") return simulator.execute(args);
 
