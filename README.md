@@ -1,8 +1,9 @@
 # brandonOS
 
 A static, browser-based terminal for a personal notebook. Its filesystem is
-read-only and simulated: commands cannot access the visitor's device or run
-real shell programs. Simulations use Motion Canvas.
+read-only and simulated; it cannot browse the visitor's device or run real
+shell programs. Audio analysis can read a file the visitor explicitly selects.
+The site builds with Vite; animations use Motion Canvas.
 
 ## Run locally
 
@@ -14,8 +15,14 @@ npm run dev
 ```
 
 Open the local URL printed by Vite. Keep the development server bound to
-localhost. The production build is created with `npm run build`; serve `dist/`
-over HTTP to preview it. Opening `index.html` directly will not work.
+localhost. To preview a production build:
+
+```sh
+npm run build
+npx vite preview --host 127.0.0.1
+```
+
+Opening `index.html` directly will not work; the site must be served over HTTP.
 
 ## Use the terminal
 
@@ -41,6 +48,8 @@ Shift+Tab moves focus out of the input.
 Run `simulate help physics/projectile` to list parameters and their short and
 long flags. Simulation Tab completion omits the optional `.json` extension;
 ordinary filesystem commands still show filenames with their extensions.
+After a simulation path, Tab also completes available flags and fixed choices
+such as `--audio ask` and `--output summary`; press Tab twice to list matches.
 For example, `simulate physics/projectile -s 30 -a 45` runs with
 the specified speed and angle; omitted parameters use their defaults. Projectile
 motion calculates range, flight time, and maximum height for level ground.
@@ -72,8 +81,9 @@ file input. The app decodes and analyzes the file locally, without playback or
 uploading it. The page also loads Google Tag Manager, whose configured tags
 are managed separately. Browser decoding support varies; invalid or
 unsupported files produce an error. The fixed-width image covers the entire
-track and shows overall, bass, mid, and treble RMS levels on the same -60 to 0 dBFS scale,
-so tracks can be compared. The band split is approximate and does not identify
+track and shows overall, bass, mid, and treble RMS levels on the same -60 to 0
+dBFS scale. Each track fills the same width, so timestamps vary with duration.
+The band split is approximate and does not identify
 genres. `--size` changes the display width, `--output summary` hides the image,
 and `--output animation` shows only the image. `--max-duration` does not apply
 to this static, full-track visualization.
@@ -99,14 +109,14 @@ The shared `/bin/simulate` app reads `/etc/simulate.json` to find its default
 simulation directory, `/usr/share/brandonos/simulations`. The definitions are
 under its `physics/`, `computation/`, and `audio/` directories; their JSON sets
 parameter descriptions, ranges, and defaults. Supply an absolute path, `~/`
-path, or a path starting with `./` or `../` to open a definition outside the configured
-directory. The `.json` extension is optional. Simulation types must be
+path, or a path starting with `./` or `../` to open a definition outside the
+configured directory. The `.json` extension is optional. Simulation types must be
 supported by the app; files cannot execute arbitrary code.
 
 The shared simulator command, path completion, and renderer live in
 `apps/simulate/`. Simulation implementations live in `simulations/physics/`,
-`simulations/computation/`, and `simulations/audio/`. Supported types are registered in
-`apps/simulate/registry.js`; the build uses this registry to include their
+`simulations/computation/`, and `simulations/audio/`. Supported types are
+registered in `apps/simulate/registry.js`; the build uses this registry to include their
 projects. Adding a simulation also requires a definition in `file-system/`
 and an entry in the filesystem index; a JSON file alone cannot register a new
 implementation.
@@ -172,7 +182,7 @@ enforced.
 
 ## Publish on GitHub Pages
 
-In **Settings → Pages**, select **GitHub Actions** as the source. The included
-workflow tests and builds `main`, then publishes `dist/`. It can also be run
-manually from the Actions tab. Pushing source files directly to a branch-based
-Pages deployment will not publish the required Motion Canvas bundle.
+In **Settings → Pages**, select **GitHub Actions** as the source. Once selected,
+pushes to `main` run the included workflow, which installs dependencies, tests
+and builds the site, then publishes `dist/`. The workflow can also be run
+manually from the Actions tab. Branch-based deployment will not build the site.

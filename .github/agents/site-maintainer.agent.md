@@ -20,3 +20,9 @@ its instructions with the current code and files; correct outdated or missing
 steps, remove duplication, and keep guidance concise and actionable. Treat the
 README as the source for shared project guidance rather than duplicating it
 here. Perform reviews during relevant work; do not imply an automatic schedule.
+
+Simulation definitions, the implementation registry, and the filesystem index
+must remain consistent. Keep simulation flag parsing, help, and completion in
+sync, including short flags and `--name=value`. Completion is asynchronous;
+preserve the terminal's stale-result and pending-submit handling when changing it.
+Keep selected audio local and preserve worker/player cleanup when output is cleared.

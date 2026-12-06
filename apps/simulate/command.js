@@ -1,4 +1,4 @@
-import { simulationHelp, simulationParameters } from "./core.js";
+import { OUTPUT_OPTIONS, simulationHelp, simulationParameters } from "./core.js";
 
 export function createSimulationCommand({ resolve, readFile, isPathError, finishCompletion }) {
   async function simulationDirectory() {
@@ -16,7 +16,70 @@ export function createSimulationCommand({ resolve, readFile, isPathError, finish
     return path.startsWith("/") || path === "~" || path.startsWith("~/") || path.startsWith("./") || path.startsWith("../");
   }
 
+  async function simulationNode(argument) {
+    const path = explicitPath(argument) ? argument : `${await simulationDirectory()}/${argument}`;
+    return resolve(path.endsWith(".json") ? path : `${path}.json`).node;
+  }
+
   async function complete(input) {
+    const optionsMatch = input.match(/^\s*simulate\s+(?!help(?:\s|$))(\S+)\s+(.*)$/);
+    if (optionsMatch) {
+      const [, path, rest] = optionsMatch;
+      let node;
+      try {
+        node = await simulationNode(path);
+      } catch (error) {
+        if (!isPathError(error)) throw error;
+        return { value: input, matches: [] };
+      }
+      if (node.type !== "file" || node.format !== "json") return { value: input, matches: [] };
+      const simulation = await readFile(node.source);
+      simulationParameters(simulation, []);
+      const options = [
+        ...simulation.parameters.map((parameter) => ({
+          name: parameter.name,
+          short: parameter.short,
+          choices: parameter.type === "file" ? ["ask"] : null
+        })),
+        ...Object.entries(OUTPUT_OPTIONS).map(([name, option]) => ({ name, choices: option.choices }))
+      ];
+      const tokens = rest.trim() ? rest.trim().split(/\s+/) : [];
+      const fragment = /\s$/.test(rest) || !rest ? "" : tokens.pop();
+      const used = new Set();
+      let expecting = null;
+      for (const token of tokens) {
+        if (expecting) {
+          expecting = null;
+          continue;
+        }
+        const [flag, ...attached] = token.split("=");
+        const option = options.find((item) => flag === `--${item.name}` || (item.short && flag === `-${item.short}`));
+        if (!option || attached.length > 1 || used.has(option.name)) return { value: input, matches: [] };
+        used.add(option.name);
+        if (!attached.length) expecting = option;
+      }
+      const equals = fragment.indexOf("=");
+      if (!expecting && equals !== -1) {
+        const flag = fragment.slice(0, equals);
+        expecting = options.find((item) => flag === `--${item.name}` || (item.short && flag === `-${item.short}`));
+        if (!expecting || used.has(expecting.name)) return { value: input, matches: [] };
+      }
+      const valueFragment = equals !== -1 && expecting ? fragment.slice(equals + 1) : fragment;
+      const prefix = input.slice(0, input.length - valueFragment.length);
+      if (expecting) {
+        const matches = (expecting.choices ?? []).filter((choice) => choice.startsWith(valueFragment));
+        return finishCompletion(input, prefix, matches);
+      }
+      const matches = options
+        .filter((option) => !used.has(option.name))
+        .flatMap((option) => fragment.startsWith("-") && !fragment.startsWith("--") && option.short
+          ? [`--${option.name}`, `-${option.short}`]
+          : [`--${option.name}`])
+        .filter((flag) => flag.startsWith(fragment))
+        .sort();
+      return finishCompletion(input, prefix, matches);
+    }
+
     const match = input.match(/^(\s*simulate\s+(?:help\s+)?)(\S*)$/);
     if (!match) return { value: input, matches: [] };
     const [, beginning, path] = match;
@@ -53,8 +116,7 @@ export function createSimulationCommand({ resolve, readFile, isPathError, finish
       const argument = args[showHelp ? 1 : 0];
       if (!argument) throw new Error("Usage: simulate help <file>");
       if (showHelp && args.length !== 2) throw new Error("Usage: simulate help <file>");
-      const path = explicitPath(argument) ? argument : `${await simulationDirectory()}/${argument}`;
-      const node = resolve(path.endsWith(".json") ? path : `${path}.json`).node;
+      const node = await simulationNode(argument);
       if (node.type !== "file" || node.format !== "json") throw new Error("Not a simulation JSON file");
       const simulation = await readFile(node.source);
       const { values, options } = simulationParameters(simulation, showHelp ? [] : args.slice(1));

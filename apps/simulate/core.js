@@ -1,6 +1,6 @@
 import { SIMULATIONS } from "./registry.js";
 
-const OUTPUT_OPTIONS = {
+export const OUTPUT_OPTIONS = {
   output: { choices: ["both", "animation", "summary"], default: "both" },
   size: { choices: ["small", "medium", "large"], default: "medium" },
   "max-duration": { min: 1, max: 60, default: 15 }

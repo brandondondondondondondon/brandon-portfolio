@@ -218,6 +218,44 @@ test("accepts ask for a supported audio file parameter", async () => {
   assert.match((await invalidDefinition.execute("simulate audio/profile")).output, /invalid simulation parameters/i);
 });
 
+test("completes simulation options and fixed values without repeating supplied flags", async () => {
+  const terminal = createTerminal(root, readJSON);
+  assert.deepEqual(await terminal.completeSimulation("simulate audio/profile "), {
+    value: "simulate audio/profile --",
+    matches: ["--audio", "--max-duration", "--output", "--size"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate audio/profile --au"), {
+    value: "simulate audio/profile --audio ", matches: ["--audio"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate audio/profile --audio "), {
+    value: "simulate audio/profile --audio ask ", matches: ["ask"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate audio/profile -a=a"), {
+    value: "simulate audio/profile -a=ask ", matches: ["ask"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate physics/projectile --s"), {
+    value: "simulate physics/projectile --s", matches: ["--size", "--speed"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate physics/projectile -s "), {
+    value: "simulate physics/projectile -s ", matches: []
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate physics/projectile -s 30 --sp"), {
+    value: "simulate physics/projectile -s 30 --sp", matches: []
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate physics/projectile --output=su"), {
+    value: "simulate physics/projectile --output=summary ", matches: ["summary"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate physics/projectile --output both --size l"), {
+    value: "simulate physics/projectile --output both --size large ", matches: ["large"]
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate ./missing --"), {
+    value: "simulate ./missing --", matches: []
+  });
+  assert.deepEqual(await terminal.completeSimulation("simulate help physics/projectile "), {
+    value: "simulate help physics/projectile ", matches: []
+  });
+});
+
 test("describes and applies simulation parameters from the JSON definition", async () => {
   const terminal = createTerminal(root, readJSON);
   const help = await terminal.execute("simulate help physics/projectile");
