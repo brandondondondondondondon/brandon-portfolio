@@ -8,6 +8,47 @@ function element(name, attributes, text) {
   return node;
 }
 
+export function appendFinanceBreakdown(container, items, date, options, format) {
+  const left = 250, width = 450, rowHeight = 38, top = 70;
+  const height = top + items.length * rowHeight + 20;
+  const maximum = Math.max(...items.map(({ value }) => Math.abs(value)), 1e-300);
+  const values = items.map(({ value }) => value / maximum);
+  const minimum = Math.min(0, ...values), upper = Math.max(0, ...values);
+  const scale = upper - minimum || 1;
+  const x = (value) => left + width * (value - minimum) / scale;
+  const zero = x(0);
+  const svg = element("svg", {
+    viewBox: `0 0 960 ${height}`,
+    class: `simulation-image simulation-size-${options.size}`,
+    role: "img",
+    "aria-label": `First-month breakdown for ${date}. ${items.map(({ name, change, value }) =>
+      `${name}${change ? " net change" : ""}: ${format(value)}`).join("; ")}.`
+  });
+  svg.append(element("rect", { width: 960, height, fill: "#1c1b1c" }));
+  svg.append(element("text", { x: 20, y: 35, fill: "#eeeeec", "font-family": "monospace", "font-size": 24 }, `FIRST-MONTH BREAKDOWN: ${date}`));
+  svg.append(element("line", { x1: zero, y1: top - 8, x2: zero, y2: height - 15, stroke: "#c4c0c3" }));
+  items.forEach(({ name, change, value }, index) => {
+    const y = top + index * rowHeight;
+    const nameText = `${name}${change ? " (change)" : ""}`;
+    const valueText = format(value);
+    const end = x(values[index]);
+    svg.append(element("text", {
+      x: 20, y: y + 18, fill: "#eeeeec", "font-family": "monospace", "font-size": 16,
+      ...(nameText.length > 22 ? { textLength: 210, lengthAdjust: "spacingAndGlyphs" } : {})
+    }, nameText));
+    svg.append(element("rect", {
+      x: Math.min(zero, end), y, width: Math.abs(end - zero), height: 22,
+      fill: COLORS[index] ?? `hsl(${(index * 137.508) % 360} 75% 70%)`
+    }));
+    svg.append(element("text", {
+      x: 940, y: y + 18, fill: "#eeeeec", "font-family": "monospace", "font-size": 16,
+      "text-anchor": "end",
+      ...(valueText.length > 22 ? { textLength: 215, lengthAdjust: "spacingAndGlyphs" } : {})
+    }, valueText));
+  });
+  container.append(svg);
+}
+
 export function appendFinanceChart(container, simulation, values, options) {
   const { points } = simulation.calculate(values);
   const { series, time, historyLength } = simulation.chart;

@@ -264,14 +264,16 @@ test("discovers and validates financial simulations", async () => {
   assert.deepEqual(await terminal.completeSimulation("simulate finance/account -t=deb"), {
     value: "simulate finance/account -t=debt ", matches: ["debt"]
   });
-  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set current_salary:120000 --chart take_home_pay,401k");
+  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set current_salary:120000 --chart take_home_pay,401k --monthly-chart monthly_income,health:change");
   assert.equal(profiles.app, "simulate");
   assert.equal(profiles.values.set, "current_salary:120000");
+  assert.equal(profiles.values["monthly-chart"], "monthly_income,health:change");
   assert.match((await terminal.execute("simulate help finance/profile")).output, /--chart/);
   assert.match((await terminal.execute("simulate finance/profile --set salary:oops")).output, /must be a number/);
   assert.match((await terminal.execute("simulate finance/profile --months 1.5")).output, /whole number/);
   assert.equal((await terminal.execute("simulate finance/profile")).values.chart, "take_home_pay");
   assert.match((await terminal.execute("simulate finance/profile --chart unaccounted,unaccounted")).output, /unique property names/);
+  assert.match((await terminal.execute("simulate finance/profile --monthly-chart health:invalid")).output, /name:change/);
 });
 
 test("accepts ask for a supported audio file parameter", async () => {

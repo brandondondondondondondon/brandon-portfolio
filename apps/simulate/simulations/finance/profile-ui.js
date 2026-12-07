@@ -1,6 +1,6 @@
 import { accountDate } from "./account.js";
 import { PROFILE_SAMPLE, parseProfileFiles, simulateProfiles } from "./profile.js";
-import { appendFinanceChart } from "./ui.js";
+import { appendFinanceBreakdown, appendFinanceChart } from "./ui.js";
 
 const money = (value) => `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const percentageFormatter = new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -88,7 +88,7 @@ class FinanceProfile extends HTMLElement {
         caption.textContent = "Property values and cumulative changes";
         table.append(caption);
         const header = document.createElement("tr");
-        for (const label of ["Property", "Final value", "Total increases", "Total decreases"]) {
+        for (const label of ["Property", "Initial value", "Final value", "Total increases", "Total decreases"]) {
           const cell = document.createElement("th");
           cell.textContent = label;
           cell.setAttribute("scope", "col");
@@ -98,7 +98,7 @@ class FinanceProfile extends HTMLElement {
         for (const [name, value] of Object.entries(simulation.state)) {
           const row = document.createElement("tr");
           const format = simulation.types[name] === "percentage" ? percentage : money;
-          for (const text of [name, format(value), format(simulation.totals[name].added), format(simulation.totals[name].removed)]) {
+          for (const text of [name, format(simulation.initial[name]), format(value), format(simulation.totals[name].added), format(simulation.totals[name].removed)]) {
             const cell = document.createElement("td");
             cell.textContent = text;
             row.append(cell);
@@ -108,11 +108,15 @@ class FinanceProfile extends HTMLElement {
         this.result.append(summary, table);
       }
       if (this.getAttribute("output") !== "summary") {
+        if (simulation.monthly.length) {
+          const format = simulation.types[simulation.monthly[0].name] === "percentage" ? percentage : money;
+          appendFinanceBreakdown(this.result, simulation.monthly, start, { size: this.getAttribute("size") }, format);
+        }
         for (const type of ["monetary", "percentage"]) {
           const names = simulation.chart.filter((name) => simulation.types[name] === type);
           if (!names.length) continue;
           appendFinanceChart(this.result, {
-            label: type === "percentage" ? "Profile percentages" : "Profile properties",
+            label: type === "percentage" ? "Profile projection percentages" : "Profile projection",
             calculate: () => simulation,
             summary: () => summaryText,
             chart: {

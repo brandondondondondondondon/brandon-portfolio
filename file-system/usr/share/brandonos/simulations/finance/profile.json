@@ -1,6 +1,6 @@
 {
   "type": "finance-profile",
-  "defaults": { "file": "ask", "year": 2026, "month": 1, "months": 120, "seed": 1, "set": "none", "chart": "take_home_pay" },
+  "defaults": { "file": "ask", "year": 2026, "month": 1, "months": 120, "seed": 1, "set": "none", "chart": "take_home_pay", "monthly-chart": "none" },
   "parameters": [
     { "name": "file", "short": "f", "type": "file", "description": "Choose one or more local profiles or a bundled example", "unit": "", "accept": [".csv", ".tsv"] },
     { "name": "year", "short": "y", "description": "Start year", "unit": "year", "min": 1, "max": 9999 },
@@ -8,6 +8,7 @@
     { "name": "months", "short": "n", "description": "Simulation duration", "unit": "months", "min": 1, "max": 1200 },
     { "name": "seed", "short": "s", "description": "Random seed", "unit": "", "min": 0, "max": 4294967295 },
     { "name": "set", "short": "v", "type": "text", "description": "Starting-value overrides as name:value pairs, or none", "unit": "" },
-    { "name": "chart", "short": "c", "type": "text", "description": "Comma-separated property names to chart", "unit": "" }
+    { "name": "chart", "short": "c", "type": "text", "description": "Comma-separated properties for the projection chart", "unit": "" },
+    { "name": "monthly-chart", "short": "b", "type": "text", "description": "First-month properties, optionally name:change, or none", "unit": "" }
   ]
 }

@@ -35,6 +35,28 @@ test("profile funding, transfers and expenses accumulate and allow negative free
   close(negative.state.salary, 12000);
 });
 
+test("profile initial values preserve starting amounts and first calculations", () => {
+  const parsed = profile(
+    "2026,1,set,monetary,salary,monetary,self,100,,100,,,,,,,",
+    "*,*,fund,monetary,free_money,monetary,self,100,,0,,,,,,,",
+    "*,*,set,percentage,rate,percentage,salary,0,,0,,,,,,,",
+    "*,*,increase,monetary,rate,percentage,self,0.1,,,,,,,,,",
+    "2027,1,set,monetary,unused,monetary,self,10,,0,,,,,,,"
+  );
+  const result = simulateProfiles(parsed, profileOptions);
+  assert.equal(result.initial.salary, 100);
+  assert.equal(result.initial.free_money, 100);
+  assert.equal(result.state.free_money, 200);
+  assert.equal(result.initial.rate, 0);
+  assert.equal(result.state.rate, 0.1);
+  assert.equal(result.initial.unused, 0);
+  const overridden = simulateProfiles(parsed, { ...profileOptions, set: "free_money:0,salary:200" });
+  assert.equal(overridden.initial.free_money, 0);
+  assert.equal(overridden.initial.salary, 200);
+  const decreasing = profile("*,*,deduct,monetary,free_money,monetary,self,10,,100,,,,,,,");
+  assert.equal(simulateProfiles(decreasing, { ...profileOptions, "monthly-chart": "free_money:change" }).monthly[0].value, -10);
+});
+
 test("profile rules recur and are replaced, with annual and salary caps", () => {
   const parsed = profile(
     "2026,1,set,monetary,salary,monetary,self,100000,,100000,,,,,,,",
@@ -114,8 +136,10 @@ test("career profile allocates salary, matches actual contributions and increase
   close(result.points[0].monthly_income, 10000);
   close(result.points[0].paycheck_income, 5000);
   close(result.points[0].monthly_contribution, 1400);
+  close(result.points[0].paycheck_401k_contribution, 700);
   close(result.points[0]["401k_contributions"], 1400);
   close(result.points[0].employer_match, 700);
+  close(result.points[0]["401k_gains"], 765.75);
   close(result.points[0]["401k"], 102865.75);
   close(result.points[0].health, 250);
   close(result.points[0].dental, 25);
@@ -127,12 +151,13 @@ test("career profile allocates salary, matches actual contributions and increase
   close(result.points[0].medicare, 137.9675);
   close(result.points[0].life_insurance, 15);
   close(result.points[0].take_home_pay, 5343.3525);
+  close(result.points[0].paycheck_take_home, 2671.67625);
   close(result.points[0].primary_checking, result.points[0].take_home_pay);
   close(result.points[11].primary_checking, 64120.23);
   close(result.points[11].health, 3000);
   close(result.points[11].hsa, 2400);
   close(result.points[11].social_security, 7079.16);
-  assert.equal(result.points[0].paycheck, 0);
+  assert.equal(result.points[0].monthly_payroll, 0);
   assert.equal(result.points[0].net_pay, 0);
   assert.equal(Object.hasOwn(result.state, "unaccounted"), false);
   assert.equal(result.types.annual_raise, "percentage");
@@ -144,29 +169,51 @@ test("career profile allocates salary, matches actual contributions and increase
   close(capped.points[11].employer_match, 12000);
   close(capped.points[10].take_home_pay, 8185.8525);
   close(capped.points[11].take_home_pay, 9085.8525);
+  close(capped.points[11].paycheck_take_home, 4542.92625);
+  close(capped.points[11].paycheck_401k_contribution, 450);
   close(capped.points[11].primary_checking, 99130.23);
   assert.equal(capped.points[11].employee_paid, 0);
   close(capped.points[23]["401k_contributions"], 49000);
   close(capped.points[23].employer_match, 24500);
-  assert.equal(capped.points[23].paycheck, 0);
-  const firstPaycheckMarker = "*,*,transfer,percentage,net_pay,monetary,paycheck,1,remaining_balance,0,,,,pay1_net,,";
-  assert.ok(text.includes(firstPaycheckMarker));
-  const observed = parseProfileFiles([{
-    name: "observed.csv",
-    text: text.replace(firstPaycheckMarker, `${firstPaycheckMarker}\n*,*,set,percentage,first_net,monetary,net_pay,1,,0,,,,,,`)
-  }]);
-  const paychecks = simulateProfiles(observed, { ...options, set: "current_salary:180000" });
-  close(paychecks.points[11].first_net, 4205.42625);
-  close(paychecks.points[11].take_home_pay - paychecks.points[11].first_net, 4880.42625);
+  assert.equal(capped.points[23].monthly_payroll, 0);
+  const earlyCap = simulateProfiles(parsed, { ...options, set: "current_salary:240000" });
+  close(earlyCap.points[7].paycheck_401k_contribution, 1400);
+  close(earlyCap.points[8].paycheck_401k_contribution, 800);
+  close(earlyCap.points[9].paycheck_401k_contribution, 0);
+  close(earlyCap.points[8]["401k_contributions"], 24000);
+  close(earlyCap.points[11].employer_match, 12000);
   const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-checking.csv"].map(async (name) => ({
     name, text: await readFile(new URL(`../public/samples/finance/profiles/${name}`, import.meta.url), "utf8")
   })));
   const combined = simulateProfiles(parseProfileFiles(files), options);
   assert.deepEqual(combined.points, result.points);
+  const career = simulateProfiles(parsed, { ...options, months: 360 });
+  for (const point of career.points) {
+    close(point["401k"], 100000 + point["401k_contributions"] + point.employer_match + point["401k_gains"]);
+  }
+  const loss = simulateProfiles(parsed, { ...options, months: 12, set: "current_salary:120000,401k:200000,401k_monthly_return:-0.01" });
+  assert.ok(loss.state["401k_gains"] < 0);
+  close(loss.state["401k"], 200000 + loss.state["401k_contributions"] + loss.state.employer_match + loss.state["401k_gains"]);
   const expensesText = await readFile(new URL("../public/samples/finance/profiles/03-expenses.csv", import.meta.url), "utf8");
   const withExpenses = simulateProfiles(parseProfileFiles([...files, { name: "expenses.csv", text: expensesText }]), { ...options, months: 12 });
   close(withExpenses.state.primary_checking, 22120.23);
   close(withExpenses.state["401k_contributions"], 16800);
+
+  const breakdown = simulateProfiles(parsed, {
+    ...options,
+    set: "current_salary:120000,401k:200000",
+    "monthly-chart": "monthly_income,health:change,401k_contributions:change,401k:change,take_home_pay"
+  });
+  assert.deepEqual(breakdown.monthly.map(({ name, change }) => [name, change]), [
+    ["monthly_income", false], ["health", true], ["401k_contributions", true],
+    ["401k", true], ["take_home_pay", false]
+  ]);
+  for (const [item, expected] of breakdown.monthly.map(({ value }, index) =>
+    [value, [10000, 250, 1400, 3615.75, 5343.3525][index]])) close(item, expected);
+  assert.throws(() => simulateProfiles(parsed, { ...options, "monthly-chart": "missing" }), /Unknown monthly chart property/);
+  assert.throws(() => simulateProfiles(parsed, { ...options, "monthly-chart": "health,annual_raise" }), /all be monetary or all be percentages/);
+  assert.throws(() => simulateProfiles(parsed, { ...options, "monthly-chart": "health,health:change" }), /unique property names/);
+  assert.throws(() => simulateProfiles(parsed, { ...options, "monthly-chart": "health:other" }), /property names or name:change/);
 });
 
 test("profile property references and recurring percentage samples validate their inputs", () => {
@@ -471,10 +518,10 @@ test("account source opens the picker or loads a bundled sample and reports erro
     await new Promise((resolve) => setImmediate(resolve));
     assert.match(loss.result.children[0].textContent, /Historical net investment gains \/ adjustments after first month: -\$200\.00/);
 
-    const makeFinanceProfile = (file, output = "summary") => {
+    const makeFinanceProfile = (file, output = "summary", overrides = {}) => {
       const element = new FinanceProfile();
       element.setAttribute("accept", '[".csv",".tsv"]');
-      element.setAttribute("values", JSON.stringify({ ...profileOptions, file, chart: "take_home_pay,401k,annual_raise" }));
+      element.setAttribute("values", JSON.stringify({ ...profileOptions, file, chart: "take_home_pay,401k,annual_raise", ...overrides }));
       element.setAttribute("output", output);
       element.connectedCallback();
       return element;
@@ -497,11 +544,29 @@ test("account source opens the picker or loads a bundled sample and reports erro
     assert.match(sample.status.textContent, /Bundled profile analyzed/);
     assert.equal(fetchMock.mock.calls.at(-1).arguments[0].href, "https://example.test/portfolio/samples/finance/profiles/example.csv");
     const rows = sample.result.children[1].children;
+    assert.deepEqual(rows[1].children.map((cell) => cell.textContent),
+      ["Property", "Initial value", "Final value", "Total increases", "Total decreases"]);
     const raise = rows.find((row) => row.children?.[0]?.textContent === "annual_raise");
     assert.equal(raise.children[1].textContent, "3.00%");
+    assert.equal(raise.children[2].textContent, "3.00%");
+    const balance = rows.find((row) => row.children?.[0]?.textContent === "401k");
+    assert.equal(balance.children[1].textContent, "$100,000.00");
+    const income = rows.find((row) => row.children?.[0]?.textContent === "monthly_income");
+    assert.equal(income.children[1].textContent, "$9,583.33");
+    const health = rows.find((row) => row.children?.[0]?.textContent === "health");
+    assert.equal(health.children[1].textContent, "$250.00");
+    assert.equal(health.children[2].textContent, "$500.00");
     assert.match(sample.result.children[2].getAttribute("aria-label"), /take_home_pay.*401k/);
     assert.match(sample.result.children[3].getAttribute("aria-label"), /annual_raise/);
     assert.ok(sample.result.children[3].children.some((child) => child.textContent === "3.00%"));
+    const twoViews = makeFinanceProfile("samples/finance/profiles/example.csv", "both", {
+      set: "current_salary:120000", chart: "primary_checking,401k",
+      "monthly-chart": "monthly_income,health:change,take_home_pay"
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(twoViews.result.children[2].getAttribute("aria-label"), /2026-01.*monthly_income: \$10,000\.00.*health net change: \$250\.00.*take_home_pay: \$5,343\.35/);
+    assert.match(twoViews.result.children[3].getAttribute("aria-label"), /Profile projection.*primary_checking.*401k/);
+    assert.equal(twoViews.result.children.length, 4);
     local.input.files = [{ name: "broken.txt", size: 1 }];
     await local.loadFiles();
     assert.equal(local.status.getAttribute("role"), "alert");

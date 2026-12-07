@@ -140,6 +140,22 @@ export function parseOverrides(text) {
   return overrides;
 }
 
+function monthlyChart(text = "none") {
+  if (text === "none") return [];
+  if (typeof text !== "string") throw new Error("--monthly-chart must be none or a list of properties.");
+  const entries = text.split(",").map((entry) => {
+    const [name, mode, ...extra] = entry.split(":");
+    if (!NAME.test(name) || extra.length || (mode !== undefined && mode !== "change")) {
+      throw new Error("--monthly-chart entries must be property names or name:change.");
+    }
+    return { name, change: mode === "change" };
+  });
+  if (entries.length > 12 || new Set(entries.map(({ name }) => name)).size !== entries.length) {
+    throw new Error("--monthly-chart must contain 1 to 12 unique property names.");
+  }
+  return entries;
+}
+
 export function validateProfileOptions(values) {
   for (const [name, min, max] of [["year", 1, 9999], ["month", 1, 12], ["months", 1, 1200], ["seed", 0, 4294967295]]) {
     if (!Number.isInteger(values[name]) || values[name] < min || values[name] > max) throw new Error(`--${name} must be a whole number between ${min} and ${max}.`);
@@ -148,6 +164,7 @@ export function validateProfileOptions(values) {
   parseOverrides(values.set);
   const chart = values.chart.split(",");
   if (chart.length > 12 || chart.some((name) => !NAME.test(name)) || new Set(chart).size !== chart.length) throw new Error("--chart must contain 1 to 12 unique property names.");
+  monthlyChart(values["monthly-chart"]);
 }
 
 function weightedChoices(row) {
@@ -183,13 +200,24 @@ function weightedValue(row, random) {
 export function simulateProfiles(profile, options) {
   validateProfileOptions(options);
   const state = Object.assign(Object.create(null), profile.defaults);
+  const initial = Object.create(null);
+  for (const [name, value] of Object.entries(state)) {
+    if (value !== 0) initial[name] = value;
+  }
   const overrides = parseOverrides(options.set);
   for (const [name, value] of Object.entries(overrides)) {
     if (!Object.hasOwn(state, name)) throw new Error(`Unknown override property: ${name}.`);
     state[name] = value;
+    initial[name] = value;
   }
   const chart = options.chart.split(",");
   for (const name of chart) if (!Object.hasOwn(state, name)) throw new Error(`Unknown chart property: ${name}.`);
+  const monthly = monthlyChart(options["monthly-chart"]);
+  for (const { name } of monthly) if (!Object.hasOwn(state, name)) throw new Error(`Unknown monthly chart property: ${name}.`);
+  if (new Set(monthly.map(({ name }) => profile.types[name])).size > 1) {
+    throw new Error("Monthly chart properties must all be monetary or all be percentages.");
+  }
+  const starting = { ...state };
   let seed = options.seed >>> 0;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -218,6 +246,7 @@ export function simulateProfiles(profile, options) {
     }
     const apply = (name, value) => {
       if (!Number.isFinite(value)) throw new Error(`Property ${name} is too large at ${accountDate(serial)}.`);
+      if (!Object.hasOwn(initial, name)) initial[name] = value;
       const delta = value - state[name];
       totals[name][delta >= 0 ? "added" : "removed"] += Math.abs(delta);
       if (!Number.isFinite(totals[name].added) || !Number.isFinite(totals[name].removed)) throw new Error(`Property ${name} totals are too large.`);
@@ -250,5 +279,13 @@ export function simulateProfiles(profile, options) {
     }
     points.push({ serial, ...state });
   }
-  return { points, state, totals, chart, types: profile.types };
+  for (const name of Object.keys(state)) {
+    if (!Object.hasOwn(initial, name)) initial[name] = profile.defaults[name];
+  }
+  const monthlyValues = monthly.map(({ name, change }) => {
+    const value = points[0][name] - (change ? starting[name] : 0);
+    if (!Number.isFinite(value)) throw new Error(`Monthly chart value for ${name} is too large.`);
+    return { name, change, value };
+  });
+  return { points, state, initial, totals, chart, monthly: monthlyValues, types: profile.types };
 }
