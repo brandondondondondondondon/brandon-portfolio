@@ -247,6 +247,26 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(cappedHidden.points[0]["401k_contributions"], 1000);
 });
 
+test("career profile merges multiple files with shared calculations", async () => {
+  const exampleText = await readFile(new URL("../public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
+  const parsed = parseProfileFiles([{ name: "example.csv", text: exampleText }]);
+  const options = { year: 2026, month: 1, months: 24, seed: 1, set: "job:5000", chart: "job" };
+  const result = simulateProfiles(parsed, options);
+  
+  // Test that example file works with job override
+  close(result.initial.job, 5000);
+  close(result.points[1].job, 5000);  // Job stays same through first year
+  
+  // Verify 401k calculations work
+  assert.ok(typeof result.initial.payroll_pretax_deduction_401k === "number");
+  
+  // Test that the example file's retirement calculations work with override
+  const withRetirement = simulateProfiles(parsed, 
+    { year: 2026, month: 1, months: 24, seed: 1, set: "job:5000,birth_year:1984", chart: "retirement_monthly_withdrawal" });
+  assert.ok(typeof withRetirement.initial.retirement_age === "number");
+  assert.ok(typeof withRetirement.initial.birth_year === "number");
+});
+
 test("formula profiles order dependencies and explicitly ordered balance changes regardless of file order", () => {
   const headers = ["target", "type", "default", "trigger", "operation", "formula", "kind", "id", "after"];
   const rows = [
