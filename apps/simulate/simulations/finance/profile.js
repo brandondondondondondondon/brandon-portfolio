@@ -179,6 +179,32 @@ export function parseOverrides(text) {
   return overrides;
 }
 
+// Map deduction property names (e.g., "health") to their fraction property names
+const DEDUCTION_TO_FRACTION = {
+  health: "health_fraction",
+  dental: "dental_fraction",
+  vision: "vision_fraction",
+  hsa: "hsa_contribution_fraction",
+  life_insurance: "life_insurance_fraction",
+  "401k_contribution": "401k_contribution_fraction",
+};
+
+// Convert dollar amount overrides to fractions when income is available
+function convertDeductionOverrides(overrides, state) {
+  const converted = Object.assign(Object.create(null), overrides);
+  const income = state.income || state.job;
+  if (!income || income === 0) return converted;
+
+  for (const [deductionName, fractionName] of Object.entries(DEDUCTION_TO_FRACTION)) {
+    if (Object.hasOwn(converted, deductionName)) {
+      const dollarAmount = converted[deductionName];
+      delete converted[deductionName];
+      converted[fractionName] = dollarAmount / income;
+    }
+  }
+  return converted;
+}
+
 function monthlyChart(text = "none") {
   if (text === "none") return [];
   if (typeof text !== "string") throw new Error("--monthly-chart must be none or a list of properties.");
@@ -268,7 +294,8 @@ export function simulateProfiles(profile, options) {
     if (value !== 0 || profile.balances?.has(name)) initial[name] = value;
   }
   const overrides = parseOverrides(options.set);
-  for (const [name, value] of Object.entries(overrides)) {
+  const convertedOverrides = convertDeductionOverrides(overrides, state);
+  for (const [name, value] of Object.entries(convertedOverrides)) {
     if (!Object.hasOwn(state, name)) throw new Error(`Unknown override property: ${name}.`);
     state[name] = value;
     initial[name] = value;

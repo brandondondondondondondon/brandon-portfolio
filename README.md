@@ -501,7 +501,12 @@ The first paycheck illustrates the job's payroll calculation:
 
 - Gross income is $5,000. Pre-tax deductions are $100 health, $10 dental,
   $5 vision, $250 HSA, and $700 for the 401(k), leaving $3,935 in
-  `taxable_pay`.
+  `taxable_pay`. The deduction fractions (`health_fraction`, `dental_fraction`,
+  etc.) are configurable via `--set`. You can either override the fraction directly
+  (`--set health_fraction:0.03`) or pass the desired dollar amount
+  (`--set health:150`), which is automatically converted to a fraction based on
+  the job income. For example, `--set job:5000,health:150,dental:20` on a
+  $5000 paycheck sets the health and dental deductions to $150 and $20.
 - Federal income tax is 25% of taxable pay; state income tax defaults to 0%
   and can be set with `--set state_tax_rate:0.05` for a 5% rate.
   Social Security and Medicare are 6.2%
