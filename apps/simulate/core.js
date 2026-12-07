@@ -6,10 +6,27 @@ export const OUTPUT_OPTIONS = {
   "max-duration": { min: 1, max: 60, default: 15 }
 };
 
+/**
+ * Returns the allowed file choices for a parameter from the simulation definition.
+ * Defaults to ["ask"] if no specific choices are defined.
+ * Always includes "ask" to allow file picker access.
+ * @param {Object} simulation - Simulation definition
+ * @param {Object} parameter - Parameter definition with name property
+ * @returns {string[]} List of allowed file choices
+ */
 export function fileChoices(simulation, parameter) {
   return SIMULATIONS[simulation.type].fileChoices?.[parameter.name] ?? ["ask"];
 }
 
+/**
+ * Validates a single file choice against allowed options.
+ * Provides helpful error messages that list available bundled samples.
+ * @param {Object} simulation - Simulation definition
+ * @param {Object} parameter - Parameter definition
+ * @param {string} value - File choice to validate
+ * @param {string} flag - Flag name for error messages (e.g., "--file")
+ * @throws {Error} If value is not in allowed choices
+ */
 function validateFileChoice(simulation, parameter, value, flag) {
   const choices = fileChoices(simulation, parameter);
   if (!choices.includes(value)) {
@@ -19,6 +36,16 @@ function validateFileChoice(simulation, parameter, value, flag) {
   }
 }
 
+/**
+ * Parses and validates all simulation parameters from command-line flags.
+ * Handles multiple --file arguments by collecting them into arrays.
+ * Validates numeric ranges, choice constraints, and file selections.
+ * Returns parsed values and output options ready for simulation.
+ * @param {Object} simulation - Simulation definition from registry
+ * @param {string[]} flags - Parsed command-line flags (["--param", "value", ...])
+ * @returns {Object} {values: {...}, options: {...}} with validated parameters
+ * @throws {Error} If any parameter validation fails
+ */
 export function simulationParameters(simulation, flags) {
   const definition = Object.hasOwn(SIMULATIONS, simulation?.type) ? SIMULATIONS[simulation.type] : null;
   const expected = definition?.parameters;
@@ -126,6 +153,15 @@ export function simulationParameters(simulation, flags) {
   return { values, options };
 }
 
+/**
+ * Generates formatted help text for a simulation command.
+ * Lists all parameters with ranges, defaults, and available file choices.
+ * Includes output options and simulation-specific description.
+ * @param {string} argument - Simulation path (e.g., "finance/profile")
+ * @param {Object} simulation - Simulation definition
+ * @param {Object} values - Current parameter values (for defaults display)
+ * @returns {string} Formatted help text suitable for terminal output
+ */
 export function simulationHelp(argument, simulation, values) {
   const parameters = simulation.parameters.map((item) => {
     const range = item.type === "file"

@@ -759,6 +759,59 @@ projects. Adding a simulation also requires a definition in `file-system/`
 and an entry in the filesystem index; a JSON file alone cannot register a new
 implementation.
 
+## Architecture & Components
+
+### Core Simulation System
+
+The simulation framework in `apps/simulate/` provides extensible calculation and rendering infrastructure:
+
+- **`core.js`**: Command-line parsing, parameter validation, and option handling. Processes `--file`, `--set`, numeric, choice, and text parameters; handles multiple `--file` arguments for profile composition.
+- **`registry.js`**: Registers all available simulations with their parameters, descriptions, file extensions, and choices. Maps simulation types to implementations.
+- **`command.js`**: Terminal command completion and help text generation for the CLI interface.
+
+### Finance Simulations
+
+The finance module in `apps/simulate/simulations/finance/` supports account projections, loan analysis, and profile-based lifetime planning:
+
+**Core Calculations:**
+- **`math.js`**: Low-level calculators for loans (`calculateLoan`), retirement (`calculateRetirement`), and financial formulas.
+- **`loan.js`**: Fixed-rate amortization library with payment calculation, interest tracking, and schedule generation (used by mortgage-analysis.js).
+
+**Profile System** (for detailed, event-driven simulations):
+- **`profile.js`**: Parses CSV profile files, validates operations (set, fund, transfer, deduct, compound, increase, sample), and coordinates multi-file simulation. Exports `PROFILE_SAMPLE` and `PROFILE_HISTORICAL` for bundled examples.
+- **`profile-formulas.js`**: Evaluates formula expressions (sums, percentages, arithmetic) and resolves dependencies between profile properties.
+- **`account.js`**: Handles account projection files, samples, and cash-flow analysis. Provides `ACCOUNT_SAMPLES` and historical context.
+
+**UI & Rendering:**
+- **`profile-ui.js`**: Browser component for profile simulation display, file picker integration, tables, charts, and breakdown summaries.
+- **`account-ui.js`**: Browser component for account projection display.
+- **`ui.js`**: Shared utilities for rendering breakdowns and charts.
+
+**Analysis Tools:**
+- **`mortgage-analysis.js`**: Standalone Node.js tool that uses `loan.js` to generate detailed mortgage comparisons and scenario analysis.
+
+### Physics & Computation Simulations
+
+- **`simulations/physics/`**: Projectile motion calculations and animation.
+- **`simulations/computation/`**: Sorting algorithm implementations (bubble, insertion, selection) with comparison and swap tracking.
+
+### Audio Simulation
+
+- **`simulations/audio/`**: Local audio file analysis (WAV/MP3) with frequency band decomposition and RMS level visualization.
+
+### Profile File Format
+
+Profile CSV files define financial scenarios with columns:
+- `year, month`: Timeline (use `*` for recurring rules)
+- `operation`: set, fund, transfer, deduct, compound, increase, sample, emit
+- `operation_type`: monetary, percentage, annualized_pct
+- `target`: Property name (e.g., `401k`, `salary`, `free_money`)
+- `value, formula`: Amount or expression
+- `condition, default`: Conditional execution and fallback values
+- Additional columns for limits, weights, and distributions
+
+Multiple profiles can be combined in one simulation for historical + projection analysis.
+
 ## Add content
 
 The [filesystem index](file-system/index.json) maps virtual directories and

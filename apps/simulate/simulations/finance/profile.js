@@ -33,6 +33,15 @@ function list(value, description) {
   return parsed;
 }
 
+/**
+ * Parses one or more profile CSV files and merges them into a unified profile structure.
+ * Supports formula profiles (with "trigger" column) and standard profiles.
+ * Returns initial state, indexed rows with parsed operations, and type definitions.
+ * Multiple files are merged chronologically for historical + projection scenarios.
+ * @param {Array<{name: string, text: string}>} files - Profile files to parse
+ * @returns {Object} Profile object with rows, defaults, state, types, summaries, etc.
+ * @throws {Error} If file format is invalid or dependencies are unmet
+ */
 export function parseProfileFiles(files) {
   if (!files.length) throw new Error("Choose at least one profile.");
   const firstHeader = parseTable(files[0].text.replace(/^\uFEFF/, ""))[0] ?? [];
@@ -243,6 +252,13 @@ function breakdownExclusions(text = "none") {
   return names;
 }
 
+/**
+ * Validates all profile simulation options (year, month, months, seed, chart, breakdown).
+ * Ensures dates are within valid ranges and don't exceed year 9999.
+ * Validates chart and breakdown property selections.
+ * @param {Object} values - Parsed simulation parameters with year, month, months, chart, etc.
+ * @throws {Error} If any parameter fails validation
+ */
 export function validateProfileOptions(values) {
   for (const [name, min, max] of [["year", 1, 9999], ["month", 1, 12], ["months", 1, 1200], ["seed", 0, 4294967295]]) {
     if (!Number.isInteger(values[name]) || values[name] < min || values[name] > max) throw new Error(`--${name} must be a whole number between ${min} and ${max}.`);
@@ -293,6 +309,16 @@ function weightedValue(row, random) {
   return row.choices.values[low];
 }
 
+/**
+ * Simulates a parsed profile through a specified time period.
+ * Executes all behaviors (set, fund, transfer, deduct, compound, etc.) and tracks state.
+ * Supports parameter overrides (--set), custom start dates, and checkpoint intervals.
+ * Returns full state timeline, monthly breakdowns, and checkin snapshots.
+ * @param {Object} profile - Parsed profile from parseProfileFiles
+ * @param {Object} options - Simulation options with year, month, months, chart, set, checkin-interval, etc.
+ * @returns {Object} Simulation result with points, state, initial, monthly, breakdown, checkins, chart
+ * @throws {Error} If property values become non-finite or cycles are detected
+ */
 export function simulateProfiles(profile, options) {
   validateProfileOptions(options);
   const state = Object.assign(Object.create(null), profile.defaults);
