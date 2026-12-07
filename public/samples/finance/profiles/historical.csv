@@ -1,5 +1,5 @@
 target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind,id,after
-job,monetary,,yearly,2002,set,30000,,,,,job_2002,
+job,monetary,30000,yearly,2002,set,30000,,,,,job_2002,
 job,monetary,,yearly,2003,set,31500,,,,,job_2003,job_2002
 job,monetary,,yearly,2004,set,33000,,,,,job_2004,job_2003
 job,monetary,,yearly,2005,set,34500,,,,,job_2005,job_2004
