@@ -1,5 +1,10 @@
 target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
 annual_401k_individual_limit,monetary,24000,yearly,2027,increase,1000,,,,
+retirement_age,monetary,65,static,,,,,,,
+retirement_401k_at_retirement,monetary,0,yearly,2027,set,$401k,,,,
+retirement_annual_withdrawal_rate,percentage,0.04,static,,,,,,,
+retirement_annual_withdrawal,monetary,0,yearly,2026,set,$retirement_401k_at_retirement * $retirement_annual_withdrawal_rate,,,,
+retirement_monthly_withdrawal,monetary,0,monthly,,set,$retirement_annual_withdrawal / 12,,,,
 health_fraction,percentage,0.02,static,,,,,,,
 dental_fraction,percentage,0.002,static,,,,,,,
 vision_fraction,percentage,0.001,static,,,,,,,
