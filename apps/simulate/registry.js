@@ -58,7 +58,7 @@ export const SIMULATIONS = {
     fileExtensions: { file: [".csv", ".tsv"] },
     fileChoices: { file: ["ask", PROFILE_SAMPLE] },
     calculate: validateProfileOptions,
-    description: "Combines local behavior profiles or runs the bundled example. Chart selects projection properties; monthly-chart selects first-month values or net changes; breakdown traces first-month dependencies. Estimates are illustrative and not financial advice."
+    description: "Combines local behavior profiles or runs the bundled example. Chart selects projection properties; monthly-chart selects first-pay-period values or net changes; breakdown traces first-pay-period dependencies. Estimates are illustrative and not financial advice."
   },
   loan: {
     label: "Loan repayment",

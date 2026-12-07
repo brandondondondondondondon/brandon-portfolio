@@ -118,8 +118,8 @@ class FinanceProfile extends HTMLElement {
           if (!items.length) continue;
           appendFinanceBreakdown(this.result, items, start, {
             size: this.getAttribute("size"),
-            title: `First-month dependencies (${type})`,
-            note: "Month-end snapshots; amounts may overlap or cover different periods."
+            title: `First-pay-period dependencies (${type})`,
+            note: "Pay-period-end snapshots; amounts may overlap or cover different periods."
           }, type === "percentage" ? percentage : money);
         }
         for (const type of ["monetary", "percentage"]) {
