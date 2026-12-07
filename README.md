@@ -137,14 +137,55 @@ The profile tracks monthly:
 - `property_tax_monthly`: Monthly property tax (annual ÷ 12)
 - `property_tax_paid`: Cumulative property tax
 
-Customize with `--set` flags:
+Customize with `--set` flags (comma-separated for multiple values):
 
 ```text
 simulate finance/profile --file samples/finance/profiles/example.csv \
-  --set property_appraised_value:450000 \
-  --set property_tax_rate:0.015 \
+  --set "property_appraised_value:450000,property_tax_rate:0.015" \
   --months 360
 ```
+
+#### Retirement Planning
+
+The profile includes retirement age and 4% rule withdrawal modeling:
+
+**Retirement Variables:**
+- `birth_year`: Your birth year (default 1984, currently age 40-41)
+- `retirement_age`: Target retirement age (default 65)
+- `retirement_401k_at_retirement`: Captured 401k balance at retirement year
+- `retirement_annual_withdrawal_rate`: Safe withdrawal rate (default 0.04 = 4% rule)
+- `retirement_annual_withdrawal`: Annual amount based on 4% rule
+- `retirement_monthly_withdrawal`: Monthly distribution to checking account
+
+The 4% rule calculates withdrawals as: `portfolio_balance × 0.04 / 12 = monthly_income`
+
+Plan your retirement with realistic projections:
+
+```text
+simulate finance/profile --file samples/finance/profiles/example.csv \
+  --set "birth_year:1984,retirement_age:65,job:5000" \
+  --months 540 \
+  --chart 401k,retirement_monthly_withdrawal \
+  --checkin-interval 5
+```
+
+Test different scenarios (retire early, late, or change market returns):
+
+```text
+# Retire at 60 instead of 65
+simulate finance/profile --file samples/finance/profiles/example.csv \
+  --set "birth_year:1984,retirement_age:60,job:5000" \
+  --months 540 \
+  --chart 401k,primary_checking,retirement_monthly_withdrawal
+
+# Adjust to your birth year
+simulate finance/profile --file samples/finance/profiles/example.csv \
+  --set "birth_year:1980,retirement_age:67,401k_monthly_return:0.0065" \
+  --months 600 \
+  --chart 401k,retirement_monthly_withdrawal
+```
+
+You'll see the chart transition from accumulation (income phase) to distribution (retirement phase) automatically when you reach retirement age.
 
 For loan analysis and scenario comparison, use:
 
