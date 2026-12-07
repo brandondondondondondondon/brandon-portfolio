@@ -172,12 +172,15 @@ Before committing CSV files, verify:
 
 ## Testing
 
-Use `validate-profiles.mjs` to check files:
+Use the unified profile tool to check files:
 
 ```bash
-node tools/validate-profiles.mjs public/samples/finance/profiles/historical.csv
-node tools/validate-profiles.mjs public/samples/finance/profiles/*.csv
+npm run profile:validate
+npm run profile:validate public/samples/finance/profiles/historical.csv
+npm run profile:validate public/samples/finance/profiles/*.csv
 ```
+
+See [PROFILE_MANAGEMENT.md](PROFILE_MANAGEMENT.md) for complete tool documentation.
 
 Validation is also run in tests:
 - `tests/finance.test.mjs` - Full suite including profile parsing

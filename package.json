@@ -6,10 +6,10 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test",
-    "validate:profiles": "node tools/validate-profiles.mjs public/samples/finance/profiles/*.csv",
-    "sync:profiles:check": "node tools/sync-profiles.mjs check",
-    "sync:profiles:fix": "node tools/sync-profiles.mjs fix",
-    "sync:profiles:report": "node tools/sync-profiles.mjs report"
+    "profile:validate": "node tools/profile-tool.mjs validate public/samples/finance/profiles/*.csv",
+    "profile:sync": "node tools/profile-tool.mjs sync",
+    "profile:fix": "node tools/profile-tool.mjs fix",
+    "profile:report": "node tools/profile-tool.mjs report"
   },
   "dependencies": {
     "@motion-canvas/2d": "3.17.2",
