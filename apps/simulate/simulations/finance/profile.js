@@ -245,6 +245,11 @@ export function validateProfileOptions(values) {
   for (const [name, min, max] of [["year", 1, 9999], ["month", 1, 12], ["months", 1, 1200], ["seed", 0, 4294967295]]) {
     if (!Number.isInteger(values[name]) || values[name] < min || values[name] > max) throw new Error(`--${name} must be a whole number between ${min} and ${max}.`);
   }
+  if (values["checkin-interval"] !== undefined) {
+    if (!Number.isInteger(values["checkin-interval"]) || values["checkin-interval"] < 0 || values["checkin-interval"] > 1200) {
+      throw new Error("--checkin-interval must be a whole number between 0 and 1200 (0 to disable).");
+    }
+  }
   if (values.year * 12 + values.month - 1 + values.months - 1 > 9999 * 12 + 11) throw new Error("Simulation end date exceeds year 9999.");
   parseOverrides(values.set);
   const chart = values.chart.split(",");
@@ -516,5 +521,21 @@ export function simulateProfiles(profile, options) {
       totalContributions[name] = contributions[name].total;
     }
   }
-  return { points, state, initial, firstYear, totalContributions, totals, chart, monthly: monthlyValues, breakdown: breakdownValues, types: profile.types };
+  
+  const checkins = [];
+  if (options["checkin-interval"] !== undefined && options["checkin-interval"] > 0) {
+    const intervalMonths = options["checkin-interval"] * 12;
+    for (let month = intervalMonths; month < options.months; month += intervalMonths) {
+      if (month < points.length) {
+        checkins.push({ month, year: options["checkin-interval"] * Math.ceil(month / intervalMonths), point: points[month] });
+      }
+    }
+    if (points.length > 0) {
+      const lastMonth = points.length - 1;
+      const lastYear = Math.floor(lastMonth / 12);
+      checkins.push({ month: lastMonth, year: lastYear, point: points[lastMonth], isFinal: true });
+    }
+  }
+  
+  return { points, state, initial, firstYear, totalContributions, totals, chart, monthly: monthlyValues, breakdown: breakdownValues, checkins, types: profile.types };
 }

@@ -143,6 +143,39 @@ class FinanceProfile extends HTMLElement {
             }
           }
         }
+        if (simulation.checkins.length) {
+          const checkinTable = document.createElement("table");
+          const caption = document.createElement("caption");
+          caption.textContent = `Checkpoints every ${this.values["checkin-interval"]} years`;
+          checkinTable.append(caption);
+          const header = document.createElement("tr");
+          const yearHeader = document.createElement("th");
+          yearHeader.textContent = "Year";
+          yearHeader.setAttribute("scope", "col");
+          header.append(yearHeader);
+          for (const name of simulation.chart) {
+            const th = document.createElement("th");
+            th.textContent = name;
+            th.setAttribute("scope", "col");
+            header.append(th);
+          }
+          checkinTable.append(header);
+          for (const checkin of simulation.checkins) {
+            const row = document.createElement("tr");
+            const yearCell = document.createElement("td");
+            yearCell.textContent = checkin.isFinal ? "Final" : `Year ${checkin.year}`;
+            row.append(yearCell);
+            for (const name of simulation.chart) {
+              const cell = document.createElement("td");
+              const format = simulation.types[name] === "percentage" ? percentage : money;
+              const value = checkin.point[name] ?? 0;
+              cell.textContent = format(value);
+              row.append(cell);
+            }
+            checkinTable.append(row);
+          }
+          this.result.append(checkinTable);
+        }
         for (const type of ["monetary", "percentage"]) {
           const names = simulation.chart.filter((name) => simulation.types[name] === type);
           if (!names.length) continue;

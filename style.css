@@ -63,6 +63,13 @@ simulation-player .simulation-replay { position: absolute; right: 12px; bottom: 
 .simulation-output .simulation-size-medium { max-width: 700px; }
 .simulation-output .simulation-size-large { max-width: 960px; }
 .simulation-image { display: block; width: 100%; height: auto; margin-top: 1em; }
+.simulation-output table { width: 100%; border-collapse: collapse; margin-top: 1em; }
+.simulation-output table caption { font-weight: bold; margin-bottom: 0.5em; text-align: left; }
+.simulation-output table thead tr { border-bottom: 1px solid var(--border); }
+.simulation-output table th, .simulation-output table td { padding: 0.5em; text-align: left; }
+.simulation-output table th { font-weight: bold; background-color: var(--chrome); }
+.simulation-output table tbody tr { border-bottom: 1px solid var(--border); }
+.simulation-output table tbody tr:last-child { border-bottom: 0; }
 audio-profile label { display: block; margin-bottom: 1em; }
 audio-profile input { color: var(--ink); font: inherit; max-width: 100%; }
 

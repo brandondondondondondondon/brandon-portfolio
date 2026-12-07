@@ -54,11 +54,11 @@ export const SIMULATIONS = {
   "finance-profile": {
     label: "Financial profiles",
     renderer: "profile",
-    parameters: { file: "file", year: "number", month: "number", months: "number", seed: "number", set: "text", chart: "text", "monthly-chart": "text", breakdown: "text", "breakdown-exclude": "text" },
+    parameters: { file: "file", year: "number", month: "number", months: "number", seed: "number", set: "text", chart: "text", "monthly-chart": "text", breakdown: "text", "breakdown-exclude": "text", "checkin-interval": "number" },
     fileExtensions: { file: [".csv", ".tsv"] },
     fileChoices: { file: ["ask", PROFILE_SAMPLE] },
     calculate: validateProfileOptions,
-    description: "Combines local behavior profiles or runs the bundled example. Chart selects projection properties; monthly-chart selects first-pay-period values or net changes; breakdown traces pay-period dependencies. Estimates are illustrative and not financial advice."
+    description: "Combines local behavior profiles or runs the bundled example. Chart selects projection properties; monthly-chart selects first-pay-period values or net changes; breakdown traces pay-period dependencies; checkin-interval shows snapshots every X years. Estimates are illustrative and not financial advice."
   },
   loan: {
     label: "Loan repayment",
