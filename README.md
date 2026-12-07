@@ -291,7 +291,7 @@ The projection chart plots month-end values. The default is `take_home_pay`;
 use `--chart` for up to 12 comma-separated properties. Add
 `--breakdown start:end` to trace the first simulated month's active calculations
 back from `end`; `start` must be among its dependencies. The bar chart shows
-the first month's end values for those properties, including other inputs,
+the first paycheck's end values for those properties, including other inputs,
 intermediate calculations, and referenced limits. A property changed after it
 was used is shown at its end-of-month value, not necessarily the value used.
 The bars can include overlapping amounts and different time periods, so they

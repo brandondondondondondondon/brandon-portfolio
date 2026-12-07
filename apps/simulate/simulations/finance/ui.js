@@ -17,7 +17,7 @@ export function appendFinanceBreakdown(container, items, date, options, format) 
   const scale = upper - minimum || 1;
   const x = (value) => left + width * (value - minimum) / scale;
   const zero = x(0);
-  const title = options.title ?? "First-month breakdown";
+  const title = options.title ?? "First-pay-period breakdown";
   const svg = element("svg", {
     viewBox: `0 0 960 ${height}`,
     class: `simulation-image simulation-size-${options.size}`,
