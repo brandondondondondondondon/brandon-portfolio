@@ -247,11 +247,11 @@ The bundled [example.csv](public/samples/finance/profiles/example.csv) contains
 all the career behaviors in one file. Run this in the brandonOS terminal:
 
 ```text
-simulate finance/profile --file samples/finance/profiles/example.csv --set current_salary:120000 --months 360 --seed 1 --monthly-chart monthly_income,paycheck_income,401k_contributions:change,health:change,dental:change,vision:change,hsa:change,income_tax:change,social_security:change,medicare:change,life_insurance:change,take_home_pay --chart primary_checking,401k,401k_contributions,employer_match,401k_gains
+simulate finance/profile --file samples/finance/profiles/example.csv --set income:5000 --months 360 --seed 1 --breakdown income:take_home_pay --chart primary_checking,401k,401k_contributions,401k_gains
 ```
 
-This overrides the starting annual salary to $120,000 and runs 360 months (30 years).
-Change `current_salary:120000` to your own amount. To edit the behaviors,
+This sets gross income to $5,000 per paycheck and runs 360 months (30 years).
+Change `income:5000` to your gross paycheck amount. To edit the behaviors,
 download the CSV, make your changes, and use `--file ask` to select your copy.
 Only the bundled example path can be used directly for `finance/profile`;
 other local files must be selected through the picker.
@@ -260,17 +260,17 @@ other local files must be selected through the picker.
 
 Download these files into the same local folder:
 
-1. [01-income.csv](public/samples/finance/profiles/01-income.csv) defines salary,
-  raises, and monthly income.
+1. [01-income.csv](public/samples/finance/profiles/01-income.csv) defines paycheck
+  income, raises, and monthly income.
 2. [02-investment.csv](public/samples/finance/profiles/02-investment.csv) defines
-  monthly payroll deductions, the employer match, and 401(k) growth.
+  paycheck deductions, monthly contribution totals, the employer match, and 401(k) growth.
 3. [03-checking.csv](public/samples/finance/profiles/03-checking.csv) transfers
   the combined take-home pay to checking.
 
 Run the following command and select all three files together in the picker:
 
 ```text
-simulate finance/profile --file ask --set current_salary:120000 --months 360 --seed 1 --monthly-chart monthly_income,paycheck_income,401k_contributions:change,health:change,dental:change,vision:change,hsa:change,income_tax:change,social_security:change,medicare:change,life_insurance:change,take_home_pay --chart primary_checking,401k,401k_contributions,employer_match,401k_gains
+simulate finance/profile --file ask --set income:5000 --months 360 --seed 1 --breakdown income:take_home_pay --chart primary_checking,401k,401k_contributions,401k_gains
 ```
 
 With the same inputs and seed, these profiles reproduce the single-file example.
@@ -283,12 +283,22 @@ in one file can be defined in another. Files are read locally; separately
 managed page tags still apply.
 
 The projection chart plots month-end values. The default is `take_home_pay`;
-use `--chart` for up to 12 comma-separated properties. Add `--monthly-chart`
+use `--chart` for up to 12 comma-separated properties. Add
+`--breakdown start:end` to trace the first simulated month's active calculations
+back from `end`; `start` must be among its dependencies. The bar chart shows
+the first month's end values for those properties, including other inputs,
+intermediate calculations, and referenced limits. A property changed after it
+was used is shown at its end-of-month value, not necessarily the value used.
+The bars can include overlapping amounts and different time periods, so they
+should not be added together. Monetary and percentage dependencies are shown
+separately. The breakdown is off by default (`--breakdown none`).
+
+Alternatively, add `--monthly-chart`
 to show a separate first-month breakdown with up to 12 properties. A bare
 property name shows its end-of-month value; `name:change` shows its net change
 from the starting default or `--set` override. Use `:change` for cumulative
 deduction and contribution properties, and bare names for monthly values such as
-`monthly_income` and `take_home_pay`. The breakdown is a snapshot of the first
+`monthly_income` and `monthly_take_home_pay`. The breakdown is a snapshot of the first
 simulated month, not an average or a forecast of every month's paycheck. It
 does not distinguish deposits from withdrawals within that month.
 Choose monetary or percentage properties, not both, for a single breakdown.
@@ -298,8 +308,16 @@ Other profiles without a
 Monetary values and percentages appear in separate charts with their own scales.
 Older profiles using `unaccounted` or `free_money` can still be charted with
 `--chart unaccounted` or `--chart free_money`.
-The table reports initial and final values and cumulative increases and decreases,
-including investment growth and changes caused by `set`, not just cash flows.
+The table reports initial, first-year and final values, total contributions,
+and cumulative increases and decreases. The first year covers the first 12
+simulated months, or the whole simulation when shorter; its header shows the
+last included month. Profile `summary` rules determine whether the first-year
+value is a balance, a sum of periodic amounts, or contributions. Without a rule,
+it is the property value at the end of that period. Total contributions count
+positive amounts added by `fund` and `transfer`, excluding starting balances,
+investment growth and `set` changes; a `sum` rule instead totals periodic
+amounts over the whole simulation. Total increases and decreases also include
+investment growth and changes caused by `set`, not just cash flows.
 The initial value is a nonzero CSV default or a `--set` override (including zero).
 For a zero default without an override, it is the first calculated or set value;
 if no operation runs, it remains zero. Negative property balances are allowed.
@@ -313,7 +331,7 @@ starting state; earlier transactions are not replayed.
 Each profile needs the columns `year,month,operation,operation_type,target,
 source,value,default`. The optional columns are `target_type`, `from`,
 `condition`, `id`, `limit_function`, `limit`, `weights`, `distribution`,
-`step`, and `default_weight`; `target_type` can be `monetary` (the default)
+`step`, `default_weight`, and `summary`; `target_type` can be `monetary` (the default)
 or `percentage`. Names use
 letters, digits, or underscores. Every named property needs a numeric `default`
 in at least one row targeting it; conflicting defaults are an error. `self`
@@ -354,41 +372,56 @@ automatic monthly income.
   a grid from the first to last listed value using a positive `step`; listed
   values use their supplied weights and unlisted grid values use
   `default_weight`. Listed values must be increasing and aligned to the grid.
+- Optional `summary` metadata is specified on a row targeting the property.
+  `value` (the default) shows its first-year-end value; `contributions` shows
+  positive `fund` and `transfer` additions in the first year; `sum` adds each
+  month's end value, and `sum:factor` multiplies each monthly value by a
+  positive factor before adding it. For `sum` rules the total-contributions
+  column uses the same sum over all simulated months. Percentages use `value`
+  only. Conflicting rules for a property are rejected.
 
-The bundled career example starts with a fictional $115,000 annual salary and
-$100,000 401(k). Each January from 2027, it samples a 3%, 4%, 5%, or 10% raise
-using the weights in the CSV; the resulting salary is capped at $180,000. An
-overridden starting salary above that ceiling is clipped when a raise occurs.
-Each month, 14% of gross salary is requested for the 401(k), subject to an
-illustrative $24,000 employee cap that rises by $1,000 each January. The
-employer contributes 50% of the actual employee contribution: 7% of salary
-when the full 14% is contributed, and proportionally less at the cap.
-Each month `monthly_income` is salary divided by 12. The example calculates
-payroll once per month and assumes two identical paychecks, each with half the
-monthly income and deductions. `paycheck_income` records the gross amount of
-one paycheck. These illustrative deductions apply per paycheck:
+The bundled career example starts with a fictional $5,000 gross paycheck
+(`income`) paid twice a month, and a $100,000 401(k). Each January from 2027,
+it samples a 3%, 4%, 5%, or 10% raise using the CSV weights; the resulting
+paycheck is capped at $7,500. An overridden starting income above that ceiling
+is clipped when a raise occurs.
+The example marks paycheck properties with `summary=sum:2`, monthly amounts
+with `summary=sum`, and cumulative deduction trackers with
+`summary=contributions`. Thus the default first year shows $120,000 of income
+and $3,000 of health contributions, rather than adding health's running balance
+12 times. Retirement balances remain end-of-period values.
 
-- Pre-tax: $125 health, $12.50 dental, $5 vision, and $100 HSA per paycheck,
-  plus the actual employee 401(k) contribution.
-- Income tax: a flat 25% of the paycheck after those pre-tax deductions.
-- Social Security and Medicare: 6.2% and 1.45%, respectively, of income after
-  the four benefit deductions but before the 401(k) contribution.
-- After-tax: $7.50 per paycheck for life insurance.
+The first paycheck illustrates the calculation:
 
-The remainder of `monthly_payroll` is transferred to `net_pay`, recorded as
-monthly `take_home_pay`, and transferred to `primary_checking`.
-`paycheck_take_home` and `paycheck_401k_contribution` show half of the monthly
-amounts. When the annual contribution cap is reached partway through a month,
-the example splits the remaining permitted contribution equally between the
-two paychecks; actual payroll systems may allocate it differently. The simulation
-advances monthly and applies 401(k) growth once after the monthly contribution.
-`monthly_income` and `take_home_pay` show the latest month's values;
-`social_security_wages` shows one paycheck's taxable wages, while
-`monthly_social_security_wages` shows the monthly amount. `health`, `dental`, `vision`,
-`hsa`, `income_tax`, `social_security`, `medicare`, and `life_insurance` track
-cumulative deductions. These tracking totals are not extra income; `hsa`
-represents contributions without investment growth or withdrawals. Fixed
-deductions may be unaffordable at low salaries; edit them for your situation.
+- `pretax_deductions` is $242.50: $125 health, $12.50 dental, $5 vision,
+  and $100 HSA. That leaves $4,757.50 in `taxable_pay`.
+- Income tax is 25% of taxable pay; Social Security and Medicare are 6.2%
+  and 1.45%. The Roth contribution does not reduce taxable pay.
+- `roth_deductions` is 14% of gross income, or $700, after tax. Life insurance
+  costs another $7.50 after tax.
+- `take_home_pay` is $2,496.68 per paycheck after all those deductions.
+
+`monthly_income`, `monthly_pretax_deductions`, `monthly_roth_deductions`, and
+`monthly_take_home_pay` are twice the corresponding paycheck amounts. The
+monthly breakdown can also show `health:change` and
+`401k_contributions:change` for that month's contributions. `health`, `dental`,
+`vision`, `hsa`, `income_tax`, `social_security`, `medicare`, and
+`life_insurance` are cumulative tracking totals, not additional income.
+HSA contributions have no modeled investment growth or withdrawals.
+
+The `annual_income`, `annual_pretax_deductions`, `annual_roth_deductions`, and
+`annual_take_home_pay` properties accumulate monthly amounts and reset each
+January. They are calendar-year-to-date totals, not annualized estimates; a
+simulation starting midyear includes only months simulated. Monthly take-home
+pay is added to `primary_checking`. Fixed deductions may be unaffordable at low
+incomes; edit them for your situation.
+
+Employee Roth 401(k) contributions are limited to an illustrative $24,000 per
+year, increasing by $1,000 each January. The employer contributes 50% of the
+actual employee contribution. If the cap is reached partway through a month,
+the remaining contribution is split equally between the two paychecks; actual
+payroll systems may allocate it differently. The simulation advances monthly
+and applies 401(k) growth once after the monthly contribution.
 
 The 401(k) earns an illustrative 0.75% monthly return after contributions.
 `401k_contributions` tracks employee contributions, `employer_match` tracks

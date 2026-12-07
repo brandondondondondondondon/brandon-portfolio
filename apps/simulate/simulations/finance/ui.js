@@ -17,15 +17,17 @@ export function appendFinanceBreakdown(container, items, date, options, format) 
   const scale = upper - minimum || 1;
   const x = (value) => left + width * (value - minimum) / scale;
   const zero = x(0);
+  const title = options.title ?? "First-month breakdown";
   const svg = element("svg", {
     viewBox: `0 0 960 ${height}`,
     class: `simulation-image simulation-size-${options.size}`,
     role: "img",
-    "aria-label": `First-month breakdown for ${date}. ${items.map(({ name, change, value }) =>
+    "aria-label": `${title} for ${date}. ${items.map(({ name, change, value }) =>
       `${name}${change ? " net change" : ""}: ${format(value)}`).join("; ")}.`
   });
   svg.append(element("rect", { width: 960, height, fill: "#1c1b1c" }));
-  svg.append(element("text", { x: 20, y: 35, fill: "#eeeeec", "font-family": "monospace", "font-size": 24 }, `FIRST-MONTH BREAKDOWN: ${date}`));
+  svg.append(element("text", { x: 20, y: 35, fill: "#eeeeec", "font-family": "monospace", "font-size": 24 }, `${title.toUpperCase()}: ${date}`));
+  if (options.note) svg.append(element("text", { x: 20, y: 56, fill: "#c4c0c3", "font-family": "monospace", "font-size": 13 }, options.note));
   svg.append(element("line", { x1: zero, y1: top - 8, x2: zero, y2: height - 15, stroke: "#c4c0c3" }));
   items.forEach(({ name, change, value }, index) => {
     const y = top + index * rowHeight;

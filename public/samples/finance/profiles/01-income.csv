@@ -1,7 +1,5 @@
-year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,weights,distribution,step,default_weight
-2026,1,set,monetary,current_salary,monetary,self,115000,,115000,,,,,,,
-2027,1,sample,monetary,annual_raise,percentage,self,"[0.03,0.04,0.05,0.10]",,0.03,,,,"[0.50,0.33,0.33,0.33]",exact,,
-2027,1,increase,percentage,current_salary,monetary,current_salary,$annual_raise,,,,maximum,180000,,,,
-*,*,set,annualized_pct,monthly_contribution,monetary,current_salary,0.14,,0,,,,,,,
-*,*,set,annualized_pct,monthly_income,monetary,current_salary,1,,0,,,,,,,
-*,*,set,percentage,paycheck_income,monetary,monthly_income,0.5,,0,,,,,,,
+year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,id,weights,distribution,summary
+2026,1,set,monetary,income,monetary,self,5000,,5000,,,,,,,sum:2
+2027,1,sample,monetary,annual_raise,percentage,self,"[0.03,0.04,0.05,0.10]",,0.03,,,,,"[0.50,0.33,0.33,0.33]",exact,
+2027,1,increase,percentage,income,monetary,income,$annual_raise,,,,maximum,7500,,,,
+*,*,set,percentage,monthly_income,monetary,income,2,,0,,,,,,,sum

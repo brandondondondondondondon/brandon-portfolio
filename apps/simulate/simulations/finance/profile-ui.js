@@ -78,6 +78,7 @@ class FinanceProfile extends HTMLElement {
       if (files.some((file) => file.text.length > 5 * 1024 * 1024)) throw new Error("Each profile must be 5 MB or smaller.");
       const simulation = simulateProfiles(parseProfileFiles(files), this.values);
       const start = accountDate(simulation.points[0].serial), end = accountDate(simulation.points.at(-1).serial);
+      const firstYear = simulation.points[Math.min(11, simulation.points.length - 1)];
       const summaryText = `Profile simulation: ${start} to ${end} (${simulation.points.length} months), seed ${this.values.seed}. Illustrative estimates, not financial advice.`;
       this.status.textContent = success;
       if (this.getAttribute("output") !== "animation") {
@@ -88,7 +89,7 @@ class FinanceProfile extends HTMLElement {
         caption.textContent = "Property values and cumulative changes";
         table.append(caption);
         const header = document.createElement("tr");
-        for (const label of ["Property", "Initial value", "Final value", "Total increases", "Total decreases"]) {
+        for (const label of ["Property", "Initial value", `First year (${accountDate(firstYear.serial)})`, "Final value", "Total contributions", "Total increases", "Total decreases"]) {
           const cell = document.createElement("th");
           cell.textContent = label;
           cell.setAttribute("scope", "col");
@@ -98,7 +99,7 @@ class FinanceProfile extends HTMLElement {
         for (const [name, value] of Object.entries(simulation.state)) {
           const row = document.createElement("tr");
           const format = simulation.types[name] === "percentage" ? percentage : money;
-          for (const text of [name, format(simulation.initial[name]), format(value), format(simulation.totals[name].added), format(simulation.totals[name].removed)]) {
+          for (const text of [name, format(simulation.initial[name]), format(simulation.firstYear[name]), format(value), format(simulation.totalContributions[name]), format(simulation.totals[name].added), format(simulation.totals[name].removed)]) {
             const cell = document.createElement("td");
             cell.textContent = text;
             row.append(cell);
@@ -111,6 +112,15 @@ class FinanceProfile extends HTMLElement {
         if (simulation.monthly.length) {
           const format = simulation.types[simulation.monthly[0].name] === "percentage" ? percentage : money;
           appendFinanceBreakdown(this.result, simulation.monthly, start, { size: this.getAttribute("size") }, format);
+        }
+        for (const type of ["monetary", "percentage"]) {
+          const items = simulation.breakdown.filter(({ name }) => simulation.types[name] === type);
+          if (!items.length) continue;
+          appendFinanceBreakdown(this.result, items, start, {
+            size: this.getAttribute("size"),
+            title: `First-month dependencies (${type})`,
+            note: "Month-end snapshots; amounts may overlap or cover different periods."
+          }, type === "percentage" ? percentage : money);
         }
         for (const type of ["monetary", "percentage"]) {
           const names = simulation.chart.filter((name) => simulation.types[name] === type);

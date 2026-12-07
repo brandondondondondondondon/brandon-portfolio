@@ -264,10 +264,11 @@ test("discovers and validates financial simulations", async () => {
   assert.deepEqual(await terminal.completeSimulation("simulate finance/account -t=deb"), {
     value: "simulate finance/account -t=debt ", matches: ["debt"]
   });
-  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set current_salary:120000 --chart take_home_pay,401k --monthly-chart monthly_income,health:change");
+  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set income:5000 --chart take_home_pay,401k --monthly-chart monthly_income,health:change --breakdown income:take_home_pay");
   assert.equal(profiles.app, "simulate");
-  assert.equal(profiles.values.set, "current_salary:120000");
+  assert.equal(profiles.values.set, "income:5000");
   assert.equal(profiles.values["monthly-chart"], "monthly_income,health:change");
+  assert.equal(profiles.values.breakdown, "income:take_home_pay");
   assert.match((await terminal.execute("simulate help finance/profile")).output, /--chart/);
   assert.match((await terminal.execute("simulate finance/profile --set salary:oops")).output, /must be a number/);
   assert.match((await terminal.execute("simulate finance/profile --months 1.5")).output, /whole number/);

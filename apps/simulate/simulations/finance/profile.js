@@ -36,12 +36,13 @@ export function parseProfileFiles(files) {
   const rows = [];
   const defaults = Object.create(null);
   const types = Object.create(null);
+  const summaries = Object.create(null);
   for (const { name, text } of files) {
     const table = parseTable(text.replace(/^\uFEFF/, ""));
     if (table.length < 2) throw new Error(`${name}: profile needs a header and at least one row.`);
     const headers = table[0].map((header) => header.trim().toLowerCase().replace(/[\s-]+/g, "_"));
     const required = ["year", "month", "operation", "operation_type", "target", "source", "value", "default"];
-    const allowed = [...required, "target_type", "from", "condition", "id", "limit_function", "limit", "weights", "distribution", "step", "default_weight"];
+    const allowed = [...required, "target_type", "from", "condition", "id", "limit_function", "limit", "weights", "distribution", "step", "default_weight", "summary"];
     if (new Set(headers).size !== headers.length || required.some((header) => !headers.includes(header))) {
       throw new Error(`${name}: profile needs unique columns ${required.join(", ")}.`);
     }
@@ -63,6 +64,18 @@ export function parseProfileFiles(files) {
         if (!["monetary", "percentage"].includes(data.target_type)) throw new Error(`${location}: target_type must be monetary or percentage.`);
         if (Object.hasOwn(types, data.target) && types[data.target] !== data.target_type) throw new Error(`${location}: conflicting types for ${data.target}.`);
         types[data.target] = data.target_type;
+      }
+      if (data.summary) {
+        const [mode, factorText, ...extra] = data.summary.split(":");
+        if (!["value", "contributions", "sum"].includes(mode) || extra.length ||
+            (mode !== "sum" && factorText !== undefined)) {
+          throw new Error(`${location}: summary must be value, contributions, sum, or sum:factor.`);
+        }
+        const factor = factorText === undefined ? 1 : number(factorText, `${location} summary factor`);
+        if (factor <= 0) throw new Error(`${location}: summary factor must be positive.`);
+        const prior = summaries[data.target];
+        if (prior && (prior.mode !== mode || prior.factor !== factor)) throw new Error(`${location}: conflicting summaries for ${data.target}.`);
+        summaries[data.target] = { mode, factor };
       }
       if (data.default !== "") {
         const initial = number(data.default, `${location} default`);
@@ -125,8 +138,13 @@ export function parseProfileFiles(files) {
     }
     if (row.operation === "transfer" && (row.from || row.source) === row.target) throw new Error(`${row.location}: transfer source and target must differ.`);
   }
-  for (const name of Object.keys(defaults)) if (!Object.hasOwn(types, name)) types[name] = "monetary";
-  return { rows, defaults, types };
+  for (const name of Object.keys(defaults)) {
+    if (!Object.hasOwn(types, name)) types[name] = "monetary";
+    if (types[name] === "percentage" && summaries[name] && summaries[name].mode !== "value") {
+      throw new Error(`Summary for ${name}: percentages must use value.`);
+    }
+  }
+  return { rows, defaults, types, summaries };
 }
 
 export function parseOverrides(text) {
@@ -156,6 +174,16 @@ function monthlyChart(text = "none") {
   return entries;
 }
 
+function dependencyChart(text = "none") {
+  if (text === "none") return null;
+  if (typeof text !== "string") throw new Error("--breakdown must be none or start:end.");
+  const parts = text.split(":");
+  if (parts.length !== 2 || parts.some((name) => !NAME.test(name)) || parts[0] === parts[1]) {
+    throw new Error("--breakdown must contain two distinct property names as start:end.");
+  }
+  return parts;
+}
+
 export function validateProfileOptions(values) {
   for (const [name, min, max] of [["year", 1, 9999], ["month", 1, 12], ["months", 1, 1200], ["seed", 0, 4294967295]]) {
     if (!Number.isInteger(values[name]) || values[name] < min || values[name] > max) throw new Error(`--${name} must be a whole number between ${min} and ${max}.`);
@@ -165,6 +193,7 @@ export function validateProfileOptions(values) {
   const chart = values.chart.split(",");
   if (chart.length > 12 || chart.some((name) => !NAME.test(name)) || new Set(chart).size !== chart.length) throw new Error("--chart must contain 1 to 12 unique property names.");
   monthlyChart(values["monthly-chart"]);
+  dependencyChart(values.breakdown);
 }
 
 function weightedChoices(row) {
@@ -217,6 +246,14 @@ export function simulateProfiles(profile, options) {
   if (new Set(monthly.map(({ name }) => profile.types[name])).size > 1) {
     throw new Error("Monthly chart properties must all be monetary or all be percentages.");
   }
+  const breakdown = dependencyChart(options.breakdown);
+  if (breakdown) {
+    for (const name of breakdown) if (!Object.hasOwn(state, name)) throw new Error(`Unknown breakdown property: ${name}.`);
+  }
+  const dependencies = breakdown
+    ? Object.fromEntries(Object.keys(state).map((name) => [name, new Set([name])]))
+    : null;
+  const annualDependencies = Object.create(null);
   const starting = { ...state };
   let seed = options.seed >>> 0;
   const random = () => {
@@ -225,6 +262,7 @@ export function simulateProfiles(profile, options) {
   };
   const start = options.year * 12 + options.month - 1;
   const totals = Object.fromEntries(Object.keys(state).map((name) => [name, { added: 0, removed: 0 }]));
+  const contributions = Object.fromEntries(Object.keys(state).map((name) => [name, { firstYear: 0, total: 0 }]));
   const points = [];
   let annual = Object.create(null), lastYear = null;
   for (let offset = 0; offset < options.months; offset++) {
@@ -259,6 +297,28 @@ export function simulateProfiles(profile, options) {
       if (!Number.isFinite(amount)) throw new Error(`${row.location}: calculated amount is too large.`);
       if (["fund", "transfer", "deduct"].includes(row.operation) && amount < 0) throw new Error(`${row.location}: calculated flow cannot be negative.`);
       const limit = row.limitReference ? state[row.limitReference] : row.limit;
+      let inputs, amountInputs;
+      if (dependencies && offset === 0) {
+        amountInputs = new Set();
+        const include = (name) => {
+          for (const dependency of dependencies[name]) amountInputs.add(dependency);
+        };
+        if (row.condition === "remaining_balance") include(row.from || row.source);
+        else {
+          if (row.operation_type !== "monetary") include(row.source === "self" ? row.target : row.source);
+          if (row.valueReference) include(row.valueReference);
+        }
+        if (row.limitReference) include(row.limitReference);
+        if (row.limitFunction === "annual_sum") {
+          const key = `${row.operation}|${row.target}`;
+          for (const dependency of annualDependencies[key] ?? []) amountInputs.add(dependency);
+          annualDependencies[key] = new Set(amountInputs);
+        }
+        inputs = new Set([row.target, ...amountInputs]);
+        if (!["set", "sample"].includes(row.operation)) {
+          for (const dependency of dependencies[row.target]) inputs.add(dependency);
+        }
+      }
       if (row.limitFunction === "annual_sum") {
         if (limit < 0) throw new Error(`${row.location}: annual_sum limit cannot be negative.`);
         if (amount < 0) throw new Error(`${row.location}: annual_sum cannot limit a negative change.`);
@@ -273,7 +333,21 @@ export function simulateProfiles(profile, options) {
         const actual = ["maximum", "minimum"].includes(row.limitFunction) ? result - state[row.target] : amount;
         if (actual < 0 || actual > amount + 1e-8) throw new Error(`${row.location}: limit would make the transfer invalid.`);
         const from = row.from || row.source;
+        if (inputs) {
+          dependencies[from] = new Set([...dependencies[from], ...amountInputs]);
+          if (["maximum", "minimum"].includes(row.limitFunction)) {
+            for (const dependency of dependencies[row.target]) dependencies[from].add(dependency);
+          }
+        }
         apply(from, state[from] - actual);
+      }
+      if (inputs) dependencies[row.target] = inputs;
+      if (["fund", "transfer"].includes(row.operation)) {
+        const amountAdded = Math.max(0, result - state[row.target]);
+        const tracked = contributions[row.target];
+        tracked.total += amountAdded;
+        if (offset < 12) tracked.firstYear += amountAdded;
+        if (!Number.isFinite(tracked.total) || !Number.isFinite(tracked.firstYear)) throw new Error(`Property ${row.target} contributions are too large.`);
       }
       apply(row.target, result);
     }
@@ -287,5 +361,30 @@ export function simulateProfiles(profile, options) {
     if (!Number.isFinite(value)) throw new Error(`Monthly chart value for ${name} is too large.`);
     return { name, change, value };
   });
-  return { points, state, initial, totals, chart, monthly: monthlyValues, types: profile.types };
+  let breakdownValues = [];
+  if (breakdown) {
+    const [from, to] = breakdown;
+    if (!dependencies[to].has(from)) throw new Error(`${from} is not a first-month dependency of ${to}.`);
+    const names = [from, ...Object.keys(state).filter((name) => name !== from && name !== to && dependencies[to].has(name)), to];
+    breakdownValues = names.map((name) => ({ name, value: points[0][name] }));
+  }
+  const firstYear = Object.create(null), totalContributions = Object.create(null);
+  for (const name of Object.keys(state)) {
+    const summary = profile.summaries[name];
+    if (summary?.mode === "sum") {
+      let first = 0, total = 0;
+      for (const [index, point] of points.entries()) {
+        const amount = point[name] * summary.factor;
+        total += amount;
+        if (index < 12) first += amount;
+      }
+      if (!Number.isFinite(first) || !Number.isFinite(total)) throw new Error(`Property ${name} summary is too large.`);
+      firstYear[name] = first;
+      totalContributions[name] = total;
+    } else {
+      firstYear[name] = summary?.mode === "contributions" ? contributions[name].firstYear : points[Math.min(11, points.length - 1)][name];
+      totalContributions[name] = contributions[name].total;
+    }
+  }
+  return { points, state, initial, firstYear, totalContributions, totals, chart, monthly: monthlyValues, breakdown: breakdownValues, types: profile.types };
 }
