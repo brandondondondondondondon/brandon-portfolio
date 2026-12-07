@@ -1,43 +1,36 @@
-year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,id,weights,distribution,summary,event
-2026,1,set,monetary,health_fraction,percentage,self,0.02,,0.02,,,,,,,,
-2026,1,set,monetary,dental_fraction,percentage,self,0.002,,0.002,,,,,,,,
-2026,1,set,monetary,vision_fraction,percentage,self,0.001,,0.001,,,,,,,,
-2026,1,set,monetary,hsa_contribution_fraction,percentage,self,0.05,,0.05,,,,,,,,
-2026,1,set,monetary,life_insurance_fraction,percentage,self,0.001,,0.001,,,,,,,,
-2026,1,set,monetary,annual_limit,monetary,self,24000,,24000,,,,,,,,
-2026,1,set,monetary,401k_contribution_fraction,percentage,self,0.14,,0.14,,,,,,,,
-2027,1,increase,monetary,annual_limit,monetary,self,1000,,,,,,,,,,
-2026,1,set,monetary,401k_monthly_return,percentage,self,0.0075,,0.0075,,,,,,,,
-*,*,set,percentage,401k,monetary,401k,1,,0,,,,,,,,
-*,*,set,percentage,primary_checking,monetary,primary_checking,1,,0,,,,,,,,
-*,*,set,percentage,income,monetary,job,1,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_pre_tax_deduction_health,monetary,income,$health_fraction,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_pre_tax_deduction_dental,monetary,income,$dental_fraction,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_pre_tax_deduction_vision,monetary,income,$vision_fraction,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_pre_tax_deduction_hsa,monetary,income,$hsa_contribution_fraction,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_deduction_life_insurance,monetary,income,$life_insurance_fraction,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_pre_tax_deduction_401k,monetary,self,0,,0,,,,,,,event,paycheck_26
-*,*,fund,percentage,payroll_pre_tax_deduction_401k,monetary,income,$401k_contribution_fraction,under_annual_limit,,,annual_sum,$annual_limit,,,,,paycheck_26
-*,*,set,percentage,payroll_pre_tax_deductions,monetary,payroll_pre_tax_deduction_health,1,,0,,,,,,,event,paycheck_26
-*,*,increase,percentage,payroll_pre_tax_deductions,monetary,payroll_pre_tax_deduction_dental,1,,,,,,,,,,paycheck_26
-*,*,increase,percentage,payroll_pre_tax_deductions,monetary,payroll_pre_tax_deduction_vision,1,,,,,,,,,,paycheck_26
-*,*,increase,percentage,payroll_pre_tax_deductions,monetary,payroll_pre_tax_deduction_hsa,1,,,,,,,,,,paycheck_26
-*,*,increase,percentage,payroll_pre_tax_deductions,monetary,payroll_pre_tax_deduction_401k,1,,,,,,,,,,paycheck_26
-*,*,set,percentage,taxable_pay,monetary,income,1,,0,,,,,,,event,paycheck_26
-*,*,deduct,percentage,taxable_pay,monetary,payroll_pre_tax_deductions,1,,,,,,,,,,paycheck_26
-*,*,set,percentage,payroll_fica_wages,monetary,taxable_pay,1,,0,,,,,,,event,paycheck_26
-*,*,increase,percentage,payroll_fica_wages,monetary,payroll_pre_tax_deduction_401k,1,,,,,,,,,,paycheck_26
-*,*,set,percentage,payroll_income_tax,monetary,taxable_pay,0.25,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_social_security,monetary,payroll_fica_wages,0.062,,0,,,,,,,event,paycheck_26
-*,*,set,percentage,payroll_medicare,monetary,payroll_fica_wages,0.0145,,0,,,,,,,event,paycheck_26
-*,*,fund,percentage,health,monetary,payroll_pre_tax_deduction_health,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,dental,monetary,payroll_pre_tax_deduction_dental,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,vision,monetary,payroll_pre_tax_deduction_vision,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,hsa,monetary,payroll_pre_tax_deduction_hsa,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,income_tax,monetary,payroll_income_tax,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,social_security,monetary,payroll_social_security,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,medicare,monetary,payroll_medicare,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,life_insurance,monetary,payroll_deduction_life_insurance,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,401k_contributions,monetary,payroll_pre_tax_deduction_401k,1,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,employer_match,monetary,payroll_pre_tax_deduction_401k,0.5,,0,,,,,,,contributions,paycheck_26
-*,*,fund,percentage,401k,monetary,payroll_pre_tax_deduction_401k,1.5,,,,,,,,,,paycheck_26
+target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
+annual_limit,monetary,24000,yearly,2027,increase,1000,,,,
+health_fraction,percentage,0.02,static,,,,,,,
+dental_fraction,percentage,0.002,static,,,,,,,
+vision_fraction,percentage,0.001,static,,,,,,,
+hsa_contribution_fraction,percentage,0.05,static,,,,,,,
+life_insurance_fraction,percentage,0.001,static,,,,,,,
+401k_contribution_fraction,percentage,0.14,static,,,,,,,
+401k_monthly_return,percentage,0.0075,static,,,,,,,
+federal_tax_rate,percentage,0.25,static,,,,,,,
+state_tax_rate,percentage,0,static,,,,,,,
+income,monetary,0,,,set,$job,,event,,
+payroll_pretax_deduction_insurance_health,monetary,0,,,set,$income * $health_fraction,,event,,
+payroll_pretax_deduction_insurance_dental,monetary,0,,,set,$income * $dental_fraction,,event,,
+payroll_pretax_deduction_insurance_vision,monetary,0,,,set,$income * $vision_fraction,,event,,
+payroll_pretax_deduction_hsa,monetary,0,,,set,$income * $hsa_contribution_fraction,,event,,
+payroll_pretax_deduction_401k,monetary,0,,,set,$income * $401k_contribution_fraction,$annual_limit,event,,
+payroll_deduction_roth_life_insurance,monetary,0,,,set,$income * $life_insurance_fraction,,event,,
+payroll_pretax_deductions,monetary,0,,,set,$payroll_pretax_deduction_insurance_health + $payroll_pretax_deduction_insurance_dental + $payroll_pretax_deduction_insurance_vision + $payroll_pretax_deduction_hsa + $payroll_pretax_deduction_401k,,event,,
+taxable_pay,monetary,0,,,set,$income - $payroll_pretax_deductions,,event,,
+payroll_fica_wages,monetary,0,,,set,$taxable_pay + $payroll_pretax_deduction_401k,,event,,
+payroll_tax_federal,monetary,0,,,set,$taxable_pay * $federal_tax_rate,,event,,
+payroll_tax_state,monetary,0,,,set,$taxable_pay * $state_tax_rate,,event,,
+payroll_tax_social_security,monetary,0,,,set,$payroll_fica_wages * 0.062,,event,,
+payroll_tax_medicare,monetary,0,,,set,$payroll_fica_wages * 0.0145,,event,,
+health,monetary,0,,,fund,$payroll_pretax_deduction_insurance_health,,contributions,,
+dental,monetary,0,,,fund,$payroll_pretax_deduction_insurance_dental,,contributions,,
+vision,monetary,0,,,fund,$payroll_pretax_deduction_insurance_vision,,contributions,,
+hsa,monetary,0,,,fund,$payroll_pretax_deduction_hsa,,contributions,,
+income_tax,monetary,0,,,fund,$payroll_tax_federal + $payroll_tax_state,,contributions,,
+social_security,monetary,0,,,fund,$payroll_tax_social_security,,contributions,,
+medicare,monetary,0,,,fund,$payroll_tax_medicare,,contributions,,
+life_insurance,monetary,0,,,fund,$payroll_deduction_roth_life_insurance,,contributions,,
+401k_contributions,monetary,0,,,fund,$payroll_pretax_deduction_401k,,contributions,,
+employer_match,monetary,0,,,fund,$payroll_pretax_deduction_401k * 0.5,,contributions,,
+401k,monetary,0,,,fund,$payroll_pretax_deduction_401k * 1.5,,,,balance

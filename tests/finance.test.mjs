@@ -138,12 +138,12 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(result.initial.income, 5000);
   close(result.initial["401k"], 0);
   close(result.initial.primary_checking, 0);
-  close(result.initial.payroll_pre_tax_deduction_health, 100);
-  close(result.initial.payroll_pre_tax_deduction_dental, 10);
-  close(result.initial.payroll_pre_tax_deduction_vision, 5);
-  close(result.initial.payroll_pre_tax_deduction_hsa, 250);
-  close(result.initial.payroll_pre_tax_deduction_401k, 700);
-  close(result.initial.payroll_pre_tax_deductions, 1065);
+  close(result.initial.payroll_pretax_deduction_insurance_health, 100);
+  close(result.initial.payroll_pretax_deduction_insurance_dental, 10);
+  close(result.initial.payroll_pretax_deduction_insurance_vision, 5);
+  close(result.initial.payroll_pretax_deduction_hsa, 250);
+  close(result.initial.payroll_pretax_deduction_401k, 700);
+  close(result.initial.payroll_pretax_deductions, 1065);
   close(result.initial.taxable_pay, 3935);
   close(result.initial.payroll_fica_wages, 4635);
   close(result.initial.take_home_pay, 2591.6725);
@@ -158,36 +158,41 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(result.firstYear.health, 2600);
   close(result.firstYear.hsa, 6500);
   close(result.firstYear["401k_contributions"], 18200);
-  close(result.firstYear.payroll_pre_tax_deduction_401k, 18200);
+  close(result.firstYear.payroll_pretax_deduction_401k, 18200);
   close(result.totalContributions.income, 26 * (5000 + 5150));
   close(result.points[12].job, 5150);
-  close(result.points[12].payroll_pre_tax_deduction_health, 103);
-  close(result.points[12].payroll_pre_tax_deduction_401k, 721);
+  close(result.points[12].payroll_pretax_deduction_insurance_health, 103);
+  close(result.points[12].payroll_pretax_deduction_401k, 721);
   close(result.points[23]["401k_contributions"], 36946);
   close(result.points[23].employer_match, 18473);
 
   const cap = simulateProfiles(parsed, { ...options, set: "job:5000,annual_limit:1000" });
-  close(cap.initial.payroll_pre_tax_deduction_401k, 700);
-  close(cap.points[0].payroll_pre_tax_deduction_401k, 0);
+  close(cap.initial.payroll_pretax_deduction_401k, 700);
+  close(cap.points[0].payroll_pretax_deduction_401k, 0);
   close(cap.points[0]["401k_contributions"], 1000);
   close(cap.points[0].employer_match, 500);
-  close(cap.firstYear.payroll_pre_tax_deduction_401k, 1000);
+  close(cap.firstYear.payroll_pretax_deduction_401k, 1000);
   close(cap.points[12]["401k_contributions"], 3000);
   close(cap.points[12].employer_match, 1500);
   const expectedFirstMonth = 3 * (5000 - 365 - 0.25 * (5000 - 365) - 0.0765 * (5000 - 365) - 5) - 0.75 * 1000;
   close(cap.points[0].primary_checking, expectedFirstMonth);
   const firstPayCap = simulateProfiles(parsed, { ...options, months: 1, set: "job:5000,annual_limit:500" });
-  close(firstPayCap.initial.payroll_pre_tax_deduction_401k, 500);
-  close(firstPayCap.firstYear.payroll_pre_tax_deduction_401k, 500);
+  close(firstPayCap.initial.payroll_pretax_deduction_401k, 500);
+  close(firstPayCap.firstYear.payroll_pretax_deduction_401k, 500);
   close(firstPayCap.initial.taxable_pay, 4135);
 
   const changedRates = simulateProfiles(parsed, { ...options, months: 1, set: "job:5000,health_fraction:0.03,dental_fraction:0.004,vision_fraction:0.002,hsa_contribution_fraction:0.02,life_insurance_fraction:0.002,401k_contribution_fraction:0.1" });
-  close(changedRates.initial.payroll_pre_tax_deduction_health, 150);
-  close(changedRates.initial.payroll_pre_tax_deduction_dental, 20);
-  close(changedRates.initial.payroll_pre_tax_deduction_vision, 10);
-  close(changedRates.initial.payroll_pre_tax_deduction_hsa, 100);
-  close(changedRates.initial.payroll_deduction_life_insurance, 10);
-  close(changedRates.initial.payroll_pre_tax_deduction_401k, 500);
+  close(changedRates.initial.payroll_pretax_deduction_insurance_health, 150);
+  close(changedRates.initial.payroll_pretax_deduction_insurance_dental, 20);
+  close(changedRates.initial.payroll_pretax_deduction_insurance_vision, 10);
+  close(changedRates.initial.payroll_pretax_deduction_hsa, 100);
+  close(changedRates.initial.payroll_deduction_roth_life_insurance, 10);
+  close(changedRates.initial.payroll_pretax_deduction_401k, 500);
+
+  const stateTax = simulateProfiles(parsed, { ...options, months: 1, set: "state_tax_rate:0.05" });
+  close(stateTax.initial.payroll_tax_federal, 983.75);
+  close(stateTax.initial.payroll_tax_state, 196.75);
+  close(stateTax.initial.take_home_pay, result.initial.take_home_pay - 196.75);
 
   const benefits = simulateProfiles(parsed, { ...options, set: "job:4000,disability:2000" });
   const withoutBenefits = simulateProfiles(parsed, { ...options, set: "job:4000" });
@@ -218,7 +223,7 @@ test("career profile runs paycheck events and reports first paycheck values", as
   const withExpenses = simulateProfiles(parseProfileFiles([...files, { name: "expenses.csv", text: expensesText }]), { ...options, months: 12 });
   close(withExpenses.state.primary_checking, result.points[11].primary_checking - 12 * 3500);
   const breakdown = simulateProfiles(parsed, { ...options, breakdown: "income:take_home_pay" });
-  for (const name of ["income", "payroll_pre_tax_deduction_health", "payroll_pre_tax_deduction_401k", "take_home_pay"]) {
+  for (const name of ["income", "payroll_pretax_deduction_insurance_health", "payroll_pretax_deduction_401k", "take_home_pay"]) {
     assert.ok(breakdown.breakdown.some((item) => item.name === name));
   }
   assert.ok(!breakdown.breakdown.some((item) => item.name === "disability"));
@@ -230,6 +235,112 @@ test("career profile runs paycheck events and reports first paycheck values", as
   const cappedHidden = simulateProfiles(parsed, { ...options, set: "job:5000,annual_limit:1000", breakdown: "income:take_home_pay", "breakdown-exclude": "annual_limit" });
   assert.deepEqual(cappedHidden.points, cappedWithBreakdown.points);
   close(cappedHidden.points[0]["401k_contributions"], 1000);
+});
+
+test("formula profiles order dependencies and explicitly ordered balance changes regardless of file order", () => {
+  const headers = ["target", "type", "default", "trigger", "operation", "formula", "kind", "id", "after"];
+  const rows = [
+    { target: "base", type: "monetary", default: "100", trigger: "static" },
+    { target: "rate", type: "percentage", default: "0.1", trigger: "static" },
+    { target: "gross", type: "monetary", default: "0", trigger: "paycheck_26", operation: "set", formula: "$base * (1 + $rate)" },
+    { target: "fee", type: "monetary", default: "0", trigger: "paycheck_26", operation: "set", formula: "$gross / 10" },
+    { target: "checking", type: "monetary", default: "0", trigger: "paycheck_26", operation: "fund", formula: "$gross - $fee", kind: "balance" },
+    { target: "growth", type: "monetary", default: "0", trigger: "monthly", operation: "set", formula: "prev($checking) * $rate" },
+    { target: "snapshot", type: "monetary", default: "0", trigger: "monthly", operation: "set", formula: "prev($checking)" },
+    { target: "checking", type: "monetary", trigger: "monthly", operation: "fund", formula: "$growth", id: "deposit" },
+    { target: "checking", type: "monetary", trigger: "monthly", operation: "deduct", formula: "10", id: "expense", after: "deposit" }
+  ];
+  const file = (name, data) => ({
+    name,
+    text: [headers.join(","), ...data.map((row) => headers.map((header) => row[header] ?? "").join(","))].join("\n")
+  });
+  const options = { ...profileOptions, months: 1, chart: "checking", breakdown: "base:checking" };
+  const first = simulateProfiles(parseProfileFiles([file("first.csv", rows)]), options);
+  const reversed = simulateProfiles(parseProfileFiles([file("last.csv", rows.slice(5).reverse()), file("first.csv", rows.slice(0, 5).reverse())]), options);
+  close(first.initial.checking, 0);
+  close(first.state.gross, 110);
+  close(first.state.snapshot, 297);
+  close(first.state.growth, 29.7);
+  close(first.state.checking, 316.7);
+  assert.deepEqual(reversed.points, first.points);
+  assert.ok(first.breakdown.some(({ name }) => name === "base"));
+  assert.throws(() => parseProfileFiles([file("unordered.csv", rows.map((row) => row.id === "expense" ? { ...row, after: "" } : row))]), /explicit ordering/);
+  assert.throws(() => parseProfileFiles([file("missing.csv", rows.map((row) => row.id === "expense" ? { ...row, after: "missing" } : row))]), /unknown monthly rule/);
+});
+
+test("income source events automatically trigger dependent rules once per source", () => {
+  const header = "target,type,default,trigger,operation,formula,summary,kind";
+  const sources = [
+    "job,monetary,100,paycheck_26,emit,,event,",
+    "contract,monetary,200,paycheck_26,emit,,event,"
+  ];
+  const rules = [
+    "job_income,monetary,0,,set,$job,event,",
+    "contract_income,monetary,0,,set,$contract,event,",
+    "combined,monetary,0,,set,$job_income + $contract_income,event,",
+    "checking,monetary,0,,fund,$combined,contributions,balance",
+    "previous_job,monetary,0,,set,prev($job_income),event,"
+  ];
+  const file = (name, rows) => ({ name, text: [header, ...rows].join("\n") });
+  const options = { ...profileOptions, months: 1, chart: "checking", breakdown: "job:checking" };
+  const parsed = parseProfileFiles([file("rules.csv", rules), file("sources.csv", sources)]);
+  const result = simulateProfiles(parsed, options);
+  close(result.initial.checking, 0);
+  close(result.initial.job_income, 100);
+  close(result.initial.contract_income, 200);
+  close(result.initial.previous_job, 0);
+  close(result.state.previous_job, 100);
+  close(result.state.checking, 1700);
+  close(result.firstYear.job, 300);
+  close(result.firstYear.contract, 600);
+  close(result.firstYear.job_income, 300);
+  close(result.firstYear.contract_income, 600);
+  close(result.firstYear.combined, 1700);
+  close(result.firstYear.previous_job, 200);
+  close(result.totalContributions.checking, 1700);
+  assert.ok(result.breakdown.some(({ name }) => name === "job"));
+  const reversed = simulateProfiles(parseProfileFiles([file("sources.csv", sources.toReversed()), file("rules.csv", rules.toReversed())]), options);
+  assert.deepEqual(reversed.points, result.points);
+  assert.deepEqual(reversed.firstYear, result.firstYear);
+});
+
+test("automatic event rules require connected sources and valid emitters", () => {
+  const header = "target,type,default,trigger,operation,formula";
+  const parse = (...rows) => parseProfileFiles([{ name: "events.csv", text: [header, ...rows].join("\n") }]);
+  assert.throws(() => parse("income,monetary,100,static,,", "deduction,monetary,0,,set,$income"), /automatic rules need an event source/);
+  assert.throws(() => parse("job,monetary,100,paycheck_26,emit,", "income,monetary,100,static,,", "deduction,monetary,0,,set,$income"), /no event source in its formula dependencies/);
+  assert.throws(() => parse("job,monetary,100,paycheck_26,emit,1"), /emit requires paycheck_26/);
+  assert.throws(() => parse("job,monetary,100,paycheck_26,emit,", "income,monetary,0,paycheck_26,set,$job"), /cannot be combined/);
+  assert.throws(() => parse("job,monetary,100,paycheck_26,emit,", "a,monetary,0,,set,$b + $job", "b,monetary,0,,set,$a"), /cyclic/);
+});
+
+test("annual caps are shared across source events and reset in January", () => {
+  const text = [
+    "target,type,default,trigger,operation,formula,annual_cap,summary",
+    "job,monetary,100,paycheck_26,emit,,,",
+    "contract,monetary,100,paycheck_26,emit,,,",
+    "limit,monetary,250,static,,,,",
+    "contribution,monetary,0,,set,$job + $contract,$limit,event",
+    "saved,monetary,0,,fund,$contribution,,contributions"
+  ].join("\n");
+  const parsed = parseProfileFiles([{ name: "caps.csv", text }]);
+  const result = simulateProfiles(parsed, { ...profileOptions, months: 13, chart: "saved" });
+  close(result.initial.contribution, 200);
+  close(result.firstYear.contribution, 250);
+  close(result.totalContributions.contribution, 500);
+  close(result.state.saved, 500);
+});
+
+test("formula profiles reject invalid expressions, missing inputs and dependency cycles", () => {
+  const header = "target,type,default,trigger,operation,formula";
+  const parse = (...rows) => parseProfileFiles([{ name: "formula.csv", text: [header, ...rows].join("\n") }]);
+  assert.throws(() => parse("a,monetary,0,monthly,set,$missing"), /missing needs a default/);
+  assert.throws(() => parse("a,monetary,0,monthly,set,$b", "b,monetary,0,monthly,set,$a"), /cyclic monthly dependencies/);
+  assert.throws(() => parse("a,monetary,0,monthly,set,$a + 1"), /cannot reference its own target/);
+  assert.throws(() => parse("a,monetary,0,monthly,set,globalThis.alert(1)"), /invalid formula/);
+  assert.throws(() => parse("a,monetary,0,monthly,set,prev($missing)"), /missing needs a default/);
+  const division = parse("a,monetary,0,monthly,set,1 / 0");
+  assert.throws(() => simulateProfiles(division, { ...profileOptions, chart: "a" }), /calculated amount is too large/);
 });
 
 test("profile summaries aggregate flows without counting balances, growth or starting values as contributions", () => {
@@ -674,10 +785,10 @@ test("account source opens the picker or loads a bundled sample and reports erro
     assert.equal(job.children[1].textContent, "$5,000.00");
     assert.equal(job.children[2].textContent, "$25,000.00");
     assert.equal(job.children[4].textContent, "$25,000.00");
-    const hsa = rows.find((row) => row.children?.[0]?.textContent === "payroll_pre_tax_deduction_hsa");
+    const hsa = rows.find((row) => row.children?.[0]?.textContent === "payroll_pretax_deduction_hsa");
     assert.equal(hsa.children[1].textContent, "$250.00");
     assert.equal(hsa.children[2].textContent, "$1,250.00");
-    const retirement = rows.find((row) => row.children?.[0]?.textContent === "payroll_pre_tax_deduction_401k");
+    const retirement = rows.find((row) => row.children?.[0]?.textContent === "payroll_pretax_deduction_401k");
     assert.equal(retirement.children[1].textContent, "$700.00");
     assert.equal(retirement.children[2].textContent, "$3,500.00");
     const health = rows.find((row) => row.children?.[0]?.textContent === "health");
@@ -713,7 +824,7 @@ test("account source opens the picker or loads a bundled sample and reports erro
       set: "job:5000", chart: "primary_checking,401k", breakdown: "income:take_home_pay"
     });
     await new Promise((resolve) => setImmediate(resolve));
-    assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /First-month dependencies \(monetary\).*income: \$5,000\.00.*payroll_pre_tax_deduction_401k: \$700\.00.*take_home_pay: \$2,591\.67/);
+    assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /First-month dependencies \(monetary\).*income: \$5,000\.00.*payroll_pretax_deduction_401k: \$700\.00.*take_home_pay: \$2,591\.67/);
     assert.match(dependencyView.result.children[3].getAttribute("aria-label"), /First-month dependencies \(percentage\).*401k_contribution_fraction: 14\.00%/);
     assert.match(dependencyView.result.children[4].getAttribute("aria-label"), /Profile projection.*primary_checking.*401k/);
     assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /annual_limit/);

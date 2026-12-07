@@ -1,10 +1,7 @@
-year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,id,weights,distribution,summary,event
-*,*,set,percentage,take_home_pay,monetary,taxable_pay,1,,0,,,,,,,event,paycheck_26
-*,*,deduct,percentage,take_home_pay,monetary,payroll_income_tax,1,,,,,,,,,,paycheck_26
-*,*,deduct,percentage,take_home_pay,monetary,payroll_social_security,1,,,,,,,,,,paycheck_26
-*,*,deduct,percentage,take_home_pay,monetary,payroll_medicare,1,,,,,,,,,,paycheck_26
-*,*,deduct,percentage,take_home_pay,monetary,payroll_deduction_life_insurance,1,,,,,,,,,,paycheck_26
-*,*,fund,percentage,primary_checking,monetary,take_home_pay,1,,,,,,,,,,paycheck_26
-*,*,increase,percentage,401k_gains,monetary,401k,$401k_monthly_return,,0,,,,,,,,
-*,*,compound,percentage,401k,monetary,401k,$401k_monthly_return,,,,,,,,,,
-*,*,fund,percentage,primary_checking,monetary,disability,1,,,,,,,,,,
+target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
+take_home_pay,monetary,0,,,set,$taxable_pay - $payroll_tax_federal - $payroll_tax_state - $payroll_tax_social_security - $payroll_tax_medicare - $payroll_deduction_roth_life_insurance,,event,,
+primary_checking,monetary,0,,,fund,$take_home_pay,,,,balance
+401k_growth,monetary,0,monthly,,set,prev($401k) * $401k_monthly_return,,,,
+401k_gains,monetary,0,monthly,,increase,$401k_growth,,,,
+401k,monetary,,monthly,,increase,$401k_growth,,,,
+primary_checking,monetary,,monthly,,fund,$disability,,,,

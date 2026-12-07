@@ -281,12 +281,11 @@ simulate finance/profile --file ask --set job:5000,disability:0 --months 360 --s
 
 With the same inputs and seed, these profiles reproduce the single-file example.
 Optionally also select [03-expenses.csv](public/samples/finance/profiles/03-expenses.csv)
-to deduct $3,500 per month from checking; that changes the results. Files are
-processed in the order returned by the picker, then rows in file order. The
-income, investment, checking, and optional expenses behaviors need to run in
-that order. A profile can define multiple properties, and a property referenced
-in one file can be defined in another. Files are read locally; separately
-managed page tags still apply.
+to deduct $3,500 per month from checking; that changes the results. Formulas
+and explicit rule dependencies determine execution order, independently of
+file and row order. A profile can define multiple properties, and a property
+referenced in one file can be defined in another. Files are read locally;
+separately managed page tags still apply.
 
 The projection chart plots month-end values. The default is `take_home_pay`;
 use `--chart` for up to 12 comma-separated properties. Add
@@ -338,16 +337,97 @@ investment growth and changes caused by `set`, not just cash flows.
 The initial value is normally a nonzero CSV default or a `--set` override
 (including zero). For a zero default without an override, it is the first
 calculated or set value; for a paycheck-event target it is the completed first
-event's value, rather than an intermediate calculation. A property with an
-`event` summary instead shows its actual first-event value, even if its
-starting value was overridden. If no operation runs, it remains at its default
-or override. Negative property balances are allowed.
+event's value, rather than an intermediate calculation. Formula profiles can
+mark a property as a `balance` to show its actual starting value, including
+zero. An `event` summary takes precedence and shows the actual first-event
+value, even if the starting value was overridden. If no operation runs, it
+remains at its default or override. Negative property balances are allowed.
 `--set` overrides starting values using
-comma-separated `name:value` pairs; the override also takes precedence over
-a monetary `set` in the first simulation month. `--year`, `--month`, and
+comma-separated `name:value` pairs; in legacy profiles the override also takes
+precedence over a monetary `set` in the first simulation month. `--year`, `--month`, and
 `--months` set the start and duration (1–1200 months); `--seed` controls
 repeatable random choices. A later start uses the supplied defaults as its
 starting state; earlier transactions are not replayed.
+
+#### Formula profiles
+
+The bundled examples use the formula format. Each file needs the columns
+`target,type,default,trigger,operation,formula`. Optional columns are
+`start_year`, `annual_cap`, `summary`, `weights`, `kind`, `id`, and `after`.
+Each property needs a numeric default in at least one row targeting it; types
+are `monetary` or `percentage`. Use `trigger=static` with no operation or
+formula for inputs that do not change automatically. Defaults and types must
+agree across rows and files.
+
+- Triggers run in this order: `yearly` (each January, optionally beginning
+  with `start_year`), `paycheck_26` (three events in January and July, two
+  in other months), then `monthly` (once after paychecks). Each paycheck is
+  a separate event; a midyear start does not replay earlier events.
+- Give an income source `trigger=paycheck_26` and `operation=emit` to emit
+  an event without changing its value. Leave `formula` blank for `emit`.
+  Leave the trigger blank (or use `auto`) on downstream formula rules: they
+  run when an event reaches a property referenced in their formula, including
+  transitively through other automatic rules. Static inputs and yearly
+  changes do not themselves emit events. For example:
+
+  ```csv
+  target,type,default,trigger,operation,formula
+  job,monetary,5000,paycheck_26,emit,
+  income,monetary,0,,set,$job
+  health,monetary,0,,set,$income * 0.02
+  ```
+
+  An automatic rule must connect to an event source; disconnected rules are
+  errors. A `sample` has no property references and needs an explicit
+  scheduled trigger. Directly scheduled paycheck rules remain supported, but
+  cannot be mixed with emitted sources in the same profile.
+- If an automatic rule depends on multiple sources, it runs once for each
+  source's event, using the latest values of its other inputs. Each source's
+  paycheck events are interleaved by rule ID; actual dates are not modeled.
+  An `event` summary for an emitted source or automatic target includes only
+  events that reached that property.
+- A formula can contain numeric literals, `$property` references, parentheses,
+  and `+`, `-`, `*`, `/`. For example, `$income * $health_fraction` computes
+  a health deduction. `prev($property)` reads its value at the start of the
+  current trigger execution: for paychecks, at the start of that source's
+  event; for monthly rules, after that month's paychecks. Both current and
+  `prev` references can connect automatic rules to event sources. Formulas
+  cannot run arbitrary code.
+- `set` replaces the target; `increase`, `compound`, and `fund` add the
+  formula's result; `deduct` subtracts it. `fund` records a contribution.
+  For `sample`, put a JSON number array in `formula` and a matching
+  non-negative weight array in `weights`, quoting the arrays in CSV. Choices
+  use `--seed`. `set` cannot read its own current value via `$target`; use
+  `prev($target)` or an additive operation instead.
+- Current-value references and `annual_cap` automatically order rules within
+  each trigger. Missing properties and cyclic dependencies are errors.
+  `prev` reads the trigger-start snapshot and does not add an ordering
+  dependency. Independent rules use their IDs for a deterministic order.
+  To order side effects, give rules unique `id` values and list prerequisite
+  IDs in `after`, separated by semicolons. Multiple rules writing the same
+  property in one trigger must be explicitly ordered. By default a rule's ID
+  is its trigger and target joined by an underscore. Ordering applies when
+  both rules are active; `after` does not activate a rule before its
+  `start_year`.
+- `annual_cap` accepts a `$property` reference on a paycheck-triggered `set` rule;
+  its result is limited to the remaining calendar-year cap. The accumulated
+  amount resets in January and is shared across source events for the same
+  target. The example uses this for employee 401(k) contributions.
+- Set `kind=balance` to report the starting default or override as the
+  initial value, even when it is zero. `summary` can be `value`,
+  `contributions`, `sum`, or `event`, as described above; percentages only
+  support `value`.
+
+The formula format and the legacy format below cannot be mixed in one run.
+To use the optional expenses file with the bundled profiles, select it along
+with the other three files; its `after` rule orders it after monthly disability
+funding.
+
+#### Legacy behavior profiles
+
+Existing legacy profiles remain supported. Their rules use row order rather
+than formula dependencies, so select legacy files in the intended order. The
+following columns and rules apply only to the legacy format:
 
 Each profile needs the columns `year,month,operation,operation_type,target,
 source,value,default`. The optional columns are `target_type`, `from`,
@@ -422,10 +502,14 @@ The first paycheck illustrates the job's payroll calculation:
 - Gross income is $5,000. Pre-tax deductions are $100 health, $10 dental,
   $5 vision, $250 HSA, and $700 for the 401(k), leaving $3,935 in
   `taxable_pay`.
-- Income tax is 25% of taxable pay. Social Security and Medicare are 6.2%
+- Federal income tax is 25% of taxable pay; state income tax defaults to 0%
+  and can be set with `--set state_tax_rate:0.05` for a 5% rate.
+  Social Security and Medicare are 6.2%
   and 1.45% of pay after health, dental, vision, and HSA deductions, but
   before the pre-tax 401(k) deduction.
-- Life insurance is $5 and `take_home_pay` is $2,591.67.
+- Life insurance is $5 and `take_home_pay` is $2,591.67. The
+  `payroll_deduction_roth_life_insurance` name denotes an after-tax deduction
+  in this example; it does not model a Roth retirement account.
 
 Each paycheck is calculated separately, including any partial 401(k)
 contribution when the annual cap is reached. The chart and monthly breakdown
@@ -461,7 +545,7 @@ Override fractions as decimals, for example
 `--set health_fraction:0.02,dental_fraction:0.002,vision_fraction:0.001`.
 To estimate a fraction from a per-paycheck premium, divide that premium by
 gross pay per paycheck. Amount properties such as
-`payroll_pre_tax_deduction_health` remain
+`payroll_pretax_deduction_insurance_health` remain
 displayed in dollars; override the fraction rather than the calculated amount.
 
 The illustrative employee 401(k) limit starts at $24,000 and rises by $1,000

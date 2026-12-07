@@ -1,2 +1,2 @@
-year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,weights,distribution,step,default_weight
-*,*,deduct,monetary,primary_checking,monetary,self,3500,,,,,,,,,
+target,type,default,trigger,operation,formula,id,after
+primary_checking,monetary,,monthly,deduct,3500,monthly_expenses,monthly_primary_checking

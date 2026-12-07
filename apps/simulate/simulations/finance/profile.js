@@ -1,4 +1,5 @@
 import { accountDate, parseTable } from "./account.js";
+import { evaluateFormula, parseFormulaProfiles } from "./profile-formulas.js";
 
 export const PROFILE_SAMPLE = "samples/finance/profiles/example.csv";
 
@@ -33,6 +34,12 @@ function list(value, description) {
 
 export function parseProfileFiles(files) {
   if (!files.length) throw new Error("Choose at least one profile.");
+  const firstHeader = parseTable(files[0].text.replace(/^\uFEFF/, ""))[0] ?? [];
+  if (firstHeader.some((header) => header.trim().toLowerCase() === "trigger")) {
+    const profile = parseFormulaProfiles(files);
+    for (const row of profile.rows) row.choices = weightedChoices(row);
+    return profile;
+  }
   const rows = [];
   const defaults = Object.create(null);
   const types = Object.create(null);
@@ -258,7 +265,7 @@ export function simulateProfiles(profile, options) {
   const state = Object.assign(Object.create(null), profile.defaults);
   const initial = Object.create(null);
   for (const [name, value] of Object.entries(state)) {
-    if (value !== 0) initial[name] = value;
+    if (value !== 0 || profile.balances?.has(name)) initial[name] = value;
   }
   const overrides = parseOverrides(options.set);
   for (const [name, value] of Object.entries(overrides)) {
@@ -295,6 +302,7 @@ export function simulateProfiles(profile, options) {
   const eventSums = Object.fromEntries(Object.keys(state).filter((name) => profile.summaries[name]?.mode === "event")
     .map((name) => [name, { firstYear: 0, total: 0 }]));
   const points = [];
+  const firstEventTargets = new Set();
   let annual = Object.create(null), lastYear = null, firstPaycheck = true;
   for (let offset = 0; offset < options.months; offset++) {
     const serial = start + offset;
@@ -308,7 +316,8 @@ export function simulateProfiles(profile, options) {
         if (row.year !== year || row.month !== month) continue;
         if (offset === 0 && Object.hasOwn(overrides, row.target)) continue;
       }
-      const key = row.id ? `id|${row.id}|${row.month ?? "*"}` : `${row.operation}|${row.target}|${row.source}|${row.from || ""}|${row.month ?? "*"}`;
+      const key = (row.id ? `id|${row.id}|${row.month ?? "*"}` : `${row.operation}|${row.target}|${row.source}|${row.from || ""}|${row.month ?? "*"}`) +
+        (row.eventSource ? `|source|${row.eventSource}` : "");
       const prior = selected.get(key);
       if (!prior || (row.year ?? 0) > (prior.row.year ?? 0)) selected.set(key, { row, index });
       else if ((row.year ?? 0) === (prior.row.year ?? 0)) throw new Error(`${row.location}: duplicate active behavior for ${row.target}.`);
@@ -321,22 +330,29 @@ export function simulateProfiles(profile, options) {
       if (!Number.isFinite(totals[name].added) || !Number.isFinite(totals[name].removed)) throw new Error(`Property ${name} totals are too large.`);
       state[name] = value;
     };
-    const execute = (row) => {
-      const factor = row.valueReference ? state[row.valueReference] : weightedValue(row, random);
+    const snapshotDependencies = () => dependencies
+      ? Object.fromEntries(Object.entries(dependencies).map(([name, values]) => [name, new Set(values)]))
+      : null;
+    const execute = (row, previous = state, previousDependencies = dependencies) => {
+      if (row.operation === "emit") return;
+      const factor = row.formula ? evaluateFormula(row.formula.tree, state, previous) : row.valueReference ? state[row.valueReference] : weightedValue(row, random);
       const source = row.source === "self" ? state[row.target] : state[row.source];
-      let amount = row.condition === "remaining_balance" ? state[row.from || row.source] : row.operation_type === "monetary" ? factor : source * factor / (row.operation_type === "annualized_pct" ? 12 : 1);
+      let amount = row.condition === "remaining_balance" ? state[row.from || row.source] : ["monetary", "formula"].includes(row.operation_type) ? factor : source * factor / (row.operation_type === "annualized_pct" ? 12 : 1);
       if (!Number.isFinite(amount)) throw new Error(`${row.location}: calculated amount is too large.`);
       if (["fund", "transfer", "deduct"].includes(row.operation) && amount < 0) throw new Error(`${row.location}: calculated flow cannot be negative.`);
       const limit = row.limitReference ? state[row.limitReference] : row.limit;
       let inputs, amountInputs;
       if (dependencies && offset === 0) {
         amountInputs = new Set();
-        const include = (name) => {
-          for (const dependency of dependencies[name]) amountInputs.add(dependency);
+        const include = (name, sourceDependencies = dependencies) => {
+          for (const dependency of sourceDependencies[name]) amountInputs.add(dependency);
         };
         if (row.condition === "remaining_balance") include(row.from || row.source);
         else {
-          if (row.operation_type !== "monetary") include(row.source === "self" ? row.target : row.source);
+          if (row.formula) {
+            for (const name of row.formula.references) include(name);
+            for (const name of row.formula.previousReferences) include(name, previousDependencies);
+          } else if (row.operation_type !== "monetary" && row.operation_type !== "formula") include(row.source === "self" ? row.target : row.source);
           if (row.valueReference) include(row.valueReference);
         }
         if (row.limitReference) include(row.limitReference);
@@ -383,29 +399,55 @@ export function simulateProfiles(profile, options) {
       apply(row.target, result);
     };
     const active = [...selected.values()].sort((a, b) => a.index - b.index);
+    let phase = null, previous = null, previousDependencies = null;
     for (let index = 0; index < active.length; index++) {
       if (!active[index].row.event) {
-        execute(active[index].row);
+        const row = active[index].row;
+        if (row.trigger && row.trigger !== phase) {
+          phase = row.trigger;
+          previous = { ...state };
+          previousDependencies = snapshotDependencies();
+        }
+        execute(row, previous ?? state, previousDependencies ?? dependencies);
         continue;
       }
       const eventRows = [];
       while (index < active.length && active[index].row.event) eventRows.push(active[index++].row);
       index--;
       const count = month === 1 || month === 7 ? 3 : 2;
+      const groups = new Map();
+      for (const row of eventRows) {
+        const source = row.eventSource ?? "";
+        if (!groups.has(source)) groups.set(source, []);
+        groups.get(source).push(row);
+      }
       for (let event = 0; event < count; event++) {
-        const unset = firstPaycheck ? new Set(Object.keys(state).filter((name) => !Object.hasOwn(initial, name))) : null;
-        for (const row of eventRows) execute(row);
-        if (unset) {
-          for (const name of new Set(eventRows.map((row) => row.target))) {
-            if (unset.has(name)) initial[name] = state[name];
+        for (const [source, group] of groups) {
+          const targets = new Set(group.map((row) => row.target));
+          const unset = firstPaycheck && !source ? new Set(Object.keys(state).filter((name) => !Object.hasOwn(initial, name))) : null;
+          const pending = source ? new Set([...targets].filter((name) => !firstEventTargets.has(name) && !Object.hasOwn(initial, name))) : null;
+          const eventPrevious = { ...state };
+          const eventDependencies = snapshotDependencies();
+          for (const row of group) execute(row, eventPrevious, eventDependencies);
+          if (unset) {
+            for (const name of targets) {
+              if (unset.has(name)) initial[name] = state[name];
+            }
+            for (const name of Object.keys(eventSums)) initial[name] = state[name];
+            firstPaycheck = false;
           }
-          for (const name of Object.keys(eventSums)) initial[name] = state[name];
-          firstPaycheck = false;
-        }
-        for (const [name, sums] of Object.entries(eventSums)) {
-          sums.total += state[name];
-          if (offset < 12) sums.firstYear += state[name];
-          if (!Number.isFinite(sums.total) || !Number.isFinite(sums.firstYear)) throw new Error(`Property ${name} summary is too large.`);
+          if (source) {
+            for (const name of targets) {
+              if (!firstEventTargets.has(name) && (pending.has(name) || Object.hasOwn(eventSums, name))) initial[name] = state[name];
+              firstEventTargets.add(name);
+            }
+          }
+          for (const [name, sums] of Object.entries(eventSums)) {
+            if (source && !targets.has(name)) continue;
+            sums.total += state[name];
+            if (offset < 12) sums.firstYear += state[name];
+            if (!Number.isFinite(sums.total) || !Number.isFinite(sums.firstYear)) throw new Error(`Property ${name} summary is too large.`);
+          }
         }
       }
     }

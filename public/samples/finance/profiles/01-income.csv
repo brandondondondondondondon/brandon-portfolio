@@ -1,5 +1,5 @@
-year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,id,weights,distribution,summary,event
-2026,1,set,monetary,job,monetary,self,5000,,5000,,,,,,,event,
-2026,1,set,monetary,disability,monetary,self,0,,0,,,,,,,sum,
-2027,1,sample,monetary,annual_raise,percentage,self,"[0.03,0.04,0.05,0.10]",,0.03,,,,,"[0.50,0.33,0.33,0.33]",exact,,
-2027,1,increase,percentage,job,monetary,job,$annual_raise,,,,,,,,,,
+target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
+job,monetary,5000,yearly,2027,increase,$job * $annual_raise,,event,,
+job,monetary,,paycheck_26,,emit,,,,,
+disability,monetary,0,static,,,,,sum,,
+annual_raise,percentage,0.03,yearly,2027,sample,"[0.03,0.04,0.05,0.10]",,,"[0.50,0.33,0.33,0.33]",
