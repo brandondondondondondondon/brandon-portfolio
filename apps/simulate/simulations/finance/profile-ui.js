@@ -128,17 +128,31 @@ class FinanceProfile extends HTMLElement {
           const takeHomeIndex = monetaryNames.indexOf("take_home_pay");
           if (incomeIndex >= 0 && takeHomeIndex >= 0) {
             const excluded = new Set(["taxable_pay", "payroll_fica_wages"]);
-            const annualItems = monetaryNames.slice(incomeIndex + 1, takeHomeIndex)
+            const annualItems = [];
+            
+            // Add gross income at the top (firstYear values are already annual totals)
+            if (simulation.firstYear["income"] !== undefined) {
+              annualItems.push({ name: "Gross Income (annual)", value: simulation.firstYear["income"] ?? 0 });
+            }
+            
+            // Add deductions and contributions between income and take_home_pay
+            annualItems.push(...monetaryNames.slice(incomeIndex + 1, takeHomeIndex)
               .filter((name) => !excluded.has(name))
               .map((name) => ({
                 name,
                 value: simulation.firstYear[name] ?? 0
-              }));
+              })));
+            
+            // Add gross take-home pay (already annual from firstYear)
+            if (simulation.firstYear["take_home_pay"] !== undefined) {
+              annualItems.push({ name: "Gross Take-Home Pay (annual)", value: simulation.firstYear["take_home_pay"] ?? 0 });
+            }
+            
             if (annualItems.length) {
               appendFinanceBreakdown(this.result, annualItems, start, {
                 size: this.getAttribute("size"),
                 title: "Annual breakdown (sum over 12 months)",
-                note: "Yearly totals of deductions and contributions."
+                note: "Yearly totals of income, deductions and contributions."
               }, money);
             }
           }

@@ -150,6 +150,12 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(result.initial.health, 100);
   close(result.initial["401k_contributions"], 700);
   close(result.points[0].health, 300);
+  close(result.points[0].mortgage_balance, 359674.56);
+  close(result.points[0].mortgage_month_interest, 1950);
+  close(result.points[0].mortgage_month_principal, 325.44);
+  close(result.points[0].mortgage_interest_paid, 1950);
+  close(result.points[0].mortgage_principal_paid, 325.44);
+  close(result.points[0].mortgage_total_payments, 2275.44);
   close(result.points[1].health, 500);
   close(result.points[6].health - result.points[5].health, 300);
   close(result.points[0].primary_checking, 3 * result.initial.take_home_pay);
@@ -165,6 +171,10 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(result.points[12].payroll_pretax_deduction_401k, 721);
   close(result.points[23]["401k_contributions"], 36946);
   close(result.points[23].employer_match, 18473);
+  assert.ok(result.points[23].mortgage_interest_paid > result.points[0].mortgage_interest_paid);
+  assert.ok(result.points[23].mortgage_principal_paid > result.points[0].mortgage_principal_paid);
+  assert.ok(result.points[23].mortgage_balance < result.points[0].mortgage_balance);
+  assert.ok(result.points[23].mortgage_balance > 0);
 
   const cap = simulateProfiles(parsed, { ...options, set: "job:5000,annual_401k_individual_limit:1000" });
   close(cap.initial.payroll_pretax_deduction_401k, 700);
