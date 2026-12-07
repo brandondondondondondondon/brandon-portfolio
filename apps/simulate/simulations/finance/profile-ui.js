@@ -1,5 +1,5 @@
 import { accountDate } from "./account.js";
-import { PROFILE_SAMPLE, parseProfileFiles, simulateProfiles } from "./profile.js";
+import { PROFILE_SAMPLE, PROFILE_HISTORICAL, parseProfileFiles, simulateProfiles } from "./profile.js";
 import { appendFinanceBreakdown, appendFinanceChart } from "./ui.js";
 
 const money = (value) => `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -2,7 +2,7 @@ import { calculateProjectile, projectileAtTime } from "./simulations/physics/mat
 import { sortTrace } from "./simulations/computation/sort.js";
 import { calculateLoan, calculateRetirement } from "./simulations/finance/math.js";
 import { ACCOUNT_SAMPLES, ACCOUNT_TYPES, validateAccountOptions } from "./simulations/finance/account.js";
-import { PROFILE_SAMPLE, validateProfileOptions } from "./simulations/finance/profile.js";
+import { PROFILE_SAMPLE, PROFILE_HISTORICAL, validateProfileOptions } from "./simulations/finance/profile.js";
 
 const money = (value) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -56,7 +56,7 @@ export const SIMULATIONS = {
     renderer: "profile",
     parameters: { file: "file", year: "number", month: "number", months: "number", seed: "number", set: "text", chart: "text", "monthly-chart": "text", breakdown: "text", "breakdown-exclude": "text", "checkin-interval": "number" },
     fileExtensions: { file: [".csv", ".tsv"] },
-    fileChoices: { file: ["ask", PROFILE_SAMPLE] },
+    fileChoices: { file: ["ask", PROFILE_SAMPLE, PROFILE_HISTORICAL] },
     calculate: validateProfileOptions,
     description: "Combines local behavior profiles or runs the bundled example. Chart selects projection properties; monthly-chart selects first-pay-period values or net changes; breakdown traces pay-period dependencies; checkin-interval shows snapshots every X years. Estimates are illustrative and not financial advice."
   },
