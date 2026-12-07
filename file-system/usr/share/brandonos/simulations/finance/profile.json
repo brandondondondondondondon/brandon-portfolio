@@ -1,6 +1,6 @@
 {
   "type": "finance-profile",
-  "defaults": { "file": "ask", "year": 2026, "month": 1, "months": 120, "seed": 1, "set": "none", "chart": "free_money" },
+  "defaults": { "file": "ask", "year": 2026, "month": 1, "months": 120, "seed": 1, "set": "none", "chart": "take_home_pay" },
   "parameters": [
     { "name": "file", "short": "f", "type": "file", "description": "Choose one or more local profiles or a bundled example", "unit": "", "accept": [".csv", ".tsv"] },
     { "name": "year", "short": "y", "description": "Start year", "unit": "year", "min": 1, "max": 9999 },

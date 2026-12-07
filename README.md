@@ -238,30 +238,59 @@ simulate finance/account --file ask --account-type debt --project-to 120
 
 ### Behavior-driven financial profiles
 
-`finance/profile` simulates named monetary properties from one or more
-behavior CSV/TSV profiles. This is separate from the historical account
-projection above. Try the fictional bundled profile:
+`finance/profile` simulates named properties from one or more behavior CSV/TSV
+profiles. This is separate from the historical account projection above.
+
+#### Run the complete career profile
+
+The bundled [example.csv](public/samples/finance/profiles/example.csv) contains
+all the career behaviors in one file. Run this in the brandonOS terminal:
 
 ```text
-simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --month 1 --months 120 --seed 1 --chart free_money,401k_trad
-simulate finance/profile --file samples/finance/profiles/example.csv --set salary:120000 --chart free_money,salary,401k_trad
-simulate finance/profile --file ask --months 120 --chart free_money,401k_trad
+simulate finance/profile --file samples/finance/profiles/example.csv --set current_salary:120000 --months 120 --seed 1 --chart monthly_income,take_home_pay,primary_checking,401k,401k_contributions,employer_match,annual_raise
 ```
 
-`--file ask` opens a picker that accepts multiple files. For an example split
-into separate profiles, download and select
-[income](public/samples/finance/profiles/01-income.csv),
-[investment](public/samples/finance/profiles/02-investment.csv), and
-[expenses](public/samples/finance/profiles/03-expenses.csv) together. Files
-are processed in picker order, then rows in file order. A profile can define
-multiple properties, and a property referenced in one file can be defined
-in another. Files are read locally; separately managed page tags still apply.
+This overrides the starting annual salary to $120,000 and runs 120 months.
+Change `current_salary:120000` to your own amount. To edit the behaviors,
+download the CSV, make your changes, and use `--file ask` to select your copy.
+Only the bundled example path can be used directly for `finance/profile`;
+other local files must be selected through the picker.
 
-The chart plots month-end values. The default chart is cumulative
-`free_money`; use `--chart` for up to 12 comma-separated properties. The
-table reports final values and cumulative increases and decreases, including
-investment growth and changes caused by `set`, not just cash flows. A negative
-free-money balance is allowed. `--set` overrides starting values using
+#### Build the same simulation from separate profiles
+
+Download these files into the same local folder:
+
+1. [01-income.csv](public/samples/finance/profiles/01-income.csv) defines salary,
+  raises, and monthly income.
+2. [02-investment.csv](public/samples/finance/profiles/02-investment.csv) defines
+  two paychecks, payroll deductions, the employer match, and 401(k) growth.
+3. [03-checking.csv](public/samples/finance/profiles/03-checking.csv) transfers
+  the combined take-home pay to checking.
+
+Run the following command and select all three files together in the picker:
+
+```text
+simulate finance/profile --file ask --set current_salary:120000 --months 120 --seed 1 --chart monthly_income,take_home_pay,primary_checking,401k,401k_contributions,employer_match,annual_raise
+```
+
+With the same inputs and seed, these profiles reproduce the single-file example.
+Optionally also select [03-expenses.csv](public/samples/finance/profiles/03-expenses.csv)
+to deduct $3,500 per month from checking; that changes the results. Files are
+processed in the order returned by the picker, then rows in file order. The
+income, investment, checking, and optional expenses behaviors need to run in
+that order. A profile can define multiple properties, and a property referenced
+in one file can be defined in another. Files are read locally; separately
+managed page tags still apply.
+
+The chart plots month-end values. The default chart is `take_home_pay`; use
+`--chart` for up to 12 comma-separated properties. Other profiles without a
+`take_home_pay` property must specify a property they define with `--chart`.
+Monetary values and percentages appear in separate charts with their own scales.
+Older profiles using `unaccounted` or `free_money` can still be charted with
+`--chart unaccounted` or `--chart free_money`.
+The table reports final values and cumulative increases and decreases, including
+investment growth and changes caused by `set`, not just cash flows. Negative
+property balances are allowed. `--set` overrides starting values using
 comma-separated `name:value` pairs; the override also takes precedence over
 a monetary `set` in the first simulation month. `--year`, `--month`, and
 `--months` set the start and duration (1–1200 months); `--seed` controls
@@ -271,7 +300,8 @@ starting state; earlier transactions are not replayed.
 Each profile needs the columns `year,month,operation,operation_type,target,
 source,value,default`. The optional columns are `target_type`, `from`,
 `condition`, `id`, `limit_function`, `limit`, `weights`, `distribution`,
-`step`, and `default_weight`; use `monetary` for `target_type`. Names use
+`step`, and `default_weight`; `target_type` can be `monetary` (the default)
+or `percentage`. Names use
 letters, digits, or underscores. Every named property needs a numeric `default`
 in at least one row targeting it; conflicting defaults are an error. `self`
 means the target itself as the source. Defaults are starting values, not
@@ -279,23 +309,24 @@ automatic monthly income.
 
 - A specific year starts a recurring behavior in that year; `*` means all
   years. A month number runs each year in that month; `*` runs every month.
-  Exception: `set,monetary` runs once in its exact year and month.
+  Exception: `set,monetary` runs once in its exact year and month. Use
+  `sample,monetary` to set a recurring value, including a weighted choice.
 - A later start year replaces an earlier rule with the same operation,
   target, source, `from`, and month. Use an optional `id` to distinguish
   otherwise identical rules; rules with the same `id` and month replace each
   other. Conflicting rules with the same start year are rejected. Active
   rules execute in file/row order, so put funding before transfers or expenses.
-- `set` replaces the target; `increase`, `compound`, and `fund` add to it;
+- `set` and `sample` replace the target; `increase`, `compound`, and `fund` add to it;
   `deduct` subtracts; `transfer` adds to the target and subtracts from
   `from` (or `source` if `from` is empty). `fund` creates money without
-  subtracting the source, e.g. salary deposited into free money. Investment
+  subtracting the source, e.g. salary deposited into a paycheck. Investment
   growth stays in the investment until transferred out.
 - `monetary` uses `value` as an amount; `percentage` multiplies the source
   by `value`; `annualized_pct` multiplies the source by `value / 12`.
-  Percentages are decimals: `0.03` is 3%. The example funds free money with
-  annual salary divided by 12, then transfers 10% of annual salary over
-  twelve months into the 401(k). `from` lets salary determine the amount
-  while the transfer subtracts it from free money.
+  Percentages are decimals: `0.03` is 3%. `from` lets one property determine
+  a transfer amount while another property supplies the funds. A `value` or
+  `limit` can reference another property using `$name`, such as
+  `$annual_raise` or `$annual_limit`; referenced properties need defaults.
 - `limit_function` `maximum` or `minimum` bounds the resulting target value
   by `limit`, e.g. cap the salary after a raise. `annual_sum` caps the
   cumulative amounts of limited rows sharing an operation and target per
@@ -311,11 +342,48 @@ automatic monthly income.
   values use their supplied weights and unlisted grid values use
   `default_weight`. Listed values must be increasing and aligned to the grid.
 
-The sample's amounts, annual contribution cap, returns, and salary ceiling are
-fictional, not current tax limits or market forecasts. The simulation does not
-automatically model taxes, employer matching, inflation, legal contribution
-limits, or investment risk. Add behaviors explicitly; results are not financial
-advice.
+The bundled career example starts with a fictional $115,000 annual salary and
+$100,000 401(k). Each January from 2027, it samples a 3%, 4%, 5%, or 10% raise
+using the weights in the CSV; the resulting salary is capped at $180,000. An
+overridden starting salary above that ceiling is clipped when a raise occurs.
+Each month, 14% of gross salary is requested for the 401(k), subject to an
+illustrative $24,000 employee cap that rises by $1,000 each January. The
+employer contributes 50% of the actual employee contribution: 7% of salary
+when the full 14% is contributed, and proportionally less at the cap.
+Each month `monthly_income` is salary divided by 12. The example processes two
+equal paychecks in sequence, each funded with half that income, and deducts
+these illustrative payroll amounts from each paycheck. `paycheck_income`
+records the gross amount of one paycheck:
+
+- Pre-tax: $125 health, $12.50 dental, $5 vision, and $100 HSA per paycheck,
+  plus the actual employee 401(k) contribution.
+- Income tax: a flat 25% of the paycheck after those pre-tax deductions.
+- Social Security and Medicare: 6.2% and 1.45%, respectively, of income after
+  the four benefit deductions but before the 401(k) contribution.
+- After-tax: $7.50 per paycheck for life insurance.
+
+The remainder of each paycheck is transferred to `net_pay`; their combined
+amount is recorded as monthly `take_home_pay` and transferred to
+`primary_checking`. The two payroll sequences use distinct behavior IDs. The
+simulation advances monthly, so both paychecks occur within the same simulation
+month, with 401(k) growth applied once after both.
+`monthly_income` and `take_home_pay` show the latest month's values;
+`social_security_wages` shows the latest paycheck's taxable wages. `health`, `dental`, `vision`,
+`hsa`, `income_tax`, `social_security`, `medicare`, and `life_insurance` track
+cumulative deductions. These tracking totals are not extra income; `hsa`
+represents contributions without investment growth or withdrawals. Fixed
+deductions may be unaffordable at low salaries; edit them for your situation.
+
+The 401(k) earns an illustrative 0.75% monthly return after contributions.
+`401k_contributions` and `employer_match` are cumulative reporting properties
+already included in the 401(k) balance; do not add them to it again.
+
+These figures are fictional, not current tax limits or market forecasts. The
+flat income tax is not a tax-bracket calculation; Social Security has no wage
+cap in this example, and additional Medicare tax is not modeled. Actual benefit
+and tax treatment varies. The simulation does not automatically model taxes,
+inflation, legal contribution limits, or investment risk; the payroll rules
+above are explicit sample behaviors. Results are not financial advice.
 
 All simulations accept `--output both|animation|summary` (default `both`),
 `--size small|medium|large` (default `medium`), and `--max-duration` in seconds

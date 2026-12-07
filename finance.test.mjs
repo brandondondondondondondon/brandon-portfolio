@@ -105,20 +105,87 @@ test("annual caps and remaining-balance transfers preserve the unspent amount", 
   close(simulateProfiles(floor, { ...profileOptions, months: 1 }).state.free_money, 100);
 });
 
-test("bundled profile demonstrates cumulative free money and investments", async () => {
+test("career profile allocates salary, matches actual contributions and increases its cap", async () => {
   const text = await readFile(new URL("./public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
   const parsed = parseProfileFiles([{ name: "example.csv", text }]);
-  const result = simulateProfiles(parsed, { ...profileOptions, months: 120, chart: "free_money,401k_trad" });
-  assert.equal(result.points.length, 120);
-  close(result.points[0].free_money, 5125);
-  assert.ok(result.state["401k_trad"] > 0);
-  assert.ok(result.state.salary <= 180000);
-  const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-expenses.csv"].map(async (name) => ({
+  const options = { ...profileOptions, months: 24, set: "current_salary:120000", chart: "take_home_pay,401k,annual_raise" };
+  const result = simulateProfiles(parsed, options);
+  assert.equal(result.points.length, 24);
+  close(result.points[0].monthly_income, 10000);
+  close(result.points[0].paycheck_income, 5000);
+  close(result.points[0].monthly_contribution, 1400);
+  close(result.points[0]["401k_contributions"], 1400);
+  close(result.points[0].employer_match, 700);
+  close(result.points[0]["401k"], 102865.75);
+  close(result.points[0].health, 250);
+  close(result.points[0].dental, 25);
+  close(result.points[0].vision, 10);
+  close(result.points[0].hsa, 200);
+  close(result.points[0].social_security_wages, 4757.5);
+  close(result.points[0].income_tax, 2028.75);
+  close(result.points[0].social_security, 589.93);
+  close(result.points[0].medicare, 137.9675);
+  close(result.points[0].life_insurance, 15);
+  close(result.points[0].take_home_pay, 5343.3525);
+  close(result.points[0].primary_checking, result.points[0].take_home_pay);
+  close(result.points[11].primary_checking, 64120.23);
+  close(result.points[11].health, 3000);
+  close(result.points[11].hsa, 2400);
+  close(result.points[11].social_security, 7079.16);
+  assert.equal(result.points[0].paycheck, 0);
+  assert.equal(result.points[0].net_pay, 0);
+  assert.equal(Object.hasOwn(result.state, "unaccounted"), false);
+  assert.equal(result.types.annual_raise, "percentage");
+  close(result.points[12].annual_raise, 0.03);
+  close(result.points[12].current_salary, 123600);
+  close(result.points[12].annual_limit, 25000);
+  const capped = simulateProfiles(parsed, { ...options, set: "current_salary:180000" });
+  close(capped.points[11]["401k_contributions"], 24000);
+  close(capped.points[11].employer_match, 12000);
+  close(capped.points[10].take_home_pay, 8185.8525);
+  close(capped.points[11].take_home_pay, 9085.8525);
+  close(capped.points[11].primary_checking, 99130.23);
+  assert.equal(capped.points[11].employee_paid, 0);
+  close(capped.points[23]["401k_contributions"], 49000);
+  close(capped.points[23].employer_match, 24500);
+  assert.equal(capped.points[23].paycheck, 0);
+  const firstPaycheckMarker = "*,*,transfer,percentage,net_pay,monetary,paycheck,1,remaining_balance,0,,,,pay1_net,,";
+  assert.ok(text.includes(firstPaycheckMarker));
+  const observed = parseProfileFiles([{
+    name: "observed.csv",
+    text: text.replace(firstPaycheckMarker, `${firstPaycheckMarker}\n*,*,set,percentage,first_net,monetary,net_pay,1,,0,,,,,,`)
+  }]);
+  const paychecks = simulateProfiles(observed, { ...options, set: "current_salary:180000" });
+  close(paychecks.points[11].first_net, 4205.42625);
+  close(paychecks.points[11].take_home_pay - paychecks.points[11].first_net, 4880.42625);
+  const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-checking.csv"].map(async (name) => ({
     name, text: await readFile(new URL(`./public/samples/finance/profiles/${name}`, import.meta.url), "utf8")
   })));
-  const combined = simulateProfiles(parseProfileFiles(files), { ...profileOptions, months: 120, chart: "free_money,401k_trad" });
-  close(combined.state.free_money, result.state.free_money);
-  close(combined.state["401k_trad"], result.state["401k_trad"]);
+  const combined = simulateProfiles(parseProfileFiles(files), options);
+  assert.deepEqual(combined.points, result.points);
+  const expensesText = await readFile(new URL("./public/samples/finance/profiles/03-expenses.csv", import.meta.url), "utf8");
+  const withExpenses = simulateProfiles(parseProfileFiles([...files, { name: "expenses.csv", text: expensesText }]), { ...options, months: 12 });
+  close(withExpenses.state.primary_checking, 22120.23);
+  close(withExpenses.state["401k_contributions"], 16800);
+});
+
+test("profile property references and recurring percentage samples validate their inputs", () => {
+  const referenceProfile = profile(
+    '2026,1,sample,monetary,rate,percentage,self,"[0.03,0.04]",,0,,,,"[1,0]",exact,,',
+    "*,*,increase,percentage,free_money,monetary,free_money,$rate,,100,,,,,,,"
+  );
+  const result = simulateProfiles(referenceProfile, { ...profileOptions, chart: "free_money,rate" });
+  close(result.state.free_money, 106.09);
+  assert.equal(result.types.rate, "percentage");
+  assert.throws(() => profile("*,*,increase,percentage,free_money,monetary,self,$missing,,100,,,,,,,"), /missing needs a default/);
+  assert.throws(() => profile('*,*,increase,percentage,free_money,monetary,self,$free_money,,100,,,,"[1]",exact,,'), /cannot have weights/);
+  assert.throws(() => profile("*,*,increase,monetary,free_money,percentage,self,1,,0,,,,,,,\n*,*,deduct,monetary,free_money,monetary,self,1,,,,,,,,,"), /conflicting types/);
+  const invalidLimit = profile(
+    "2026,1,set,monetary,cap,monetary,self,-1,,-1,,,,,,,",
+    "2026,1,set,monetary,free_money,monetary,self,100,,100,,,,,,,",
+    "*,*,transfer,monetary,investment,monetary,free_money,10,,0,,annual_sum,$cap,,,,"
+  );
+  assert.throws(() => simulateProfiles(invalidLimit, profileOptions), /annual_sum limit cannot be negative/);
 });
 
 test("loan calculates a fixed-rate amortization and a zero-interest loan", () => {
@@ -404,11 +471,11 @@ test("account source opens the picker or loads a bundled sample and reports erro
     await new Promise((resolve) => setImmediate(resolve));
     assert.match(loss.result.children[0].textContent, /Historical net investment gains \/ adjustments after first month: -\$200\.00/);
 
-    const makeFinanceProfile = (file) => {
+    const makeFinanceProfile = (file, output = "summary") => {
       const element = new FinanceProfile();
       element.setAttribute("accept", '[".csv",".tsv"]');
-      element.setAttribute("values", JSON.stringify({ ...profileOptions, file }));
-      element.setAttribute("output", "summary");
+      element.setAttribute("values", JSON.stringify({ ...profileOptions, file, chart: "take_home_pay,401k,annual_raise" }));
+      element.setAttribute("output", output);
       element.connectedCallback();
       return element;
     };
@@ -416,7 +483,7 @@ test("account source opens the picker or loads a bundled sample and reports erro
     const local = makeFinanceProfile("ask");
     assert.equal(local.input.multiple, true);
     assert.equal(local.input.pickerOpened, true);
-    const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-expenses.csv"].map(async (name) => {
+    const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-checking.csv"].map(async (name) => {
       const text = await readFile(new URL(`./public/samples/finance/profiles/${name}`, import.meta.url), "utf8");
       return { name, size: text.length, text: async () => text };
     }));
@@ -425,10 +492,16 @@ test("account source opens the picker or loads a bundled sample and reports erro
     assert.match(local.status.textContent, /analyzed locally/);
     assert.equal(local.result.children[1].children[0].textContent, "Property values and cumulative changes");
     responseText = await readFile(new URL("./public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
-    const sample = makeFinanceProfile("samples/finance/profiles/example.csv");
+    const sample = makeFinanceProfile("samples/finance/profiles/example.csv", "both");
     await new Promise((resolve) => setImmediate(resolve));
     assert.match(sample.status.textContent, /Bundled profile analyzed/);
     assert.equal(fetchMock.mock.calls.at(-1).arguments[0].href, "https://example.test/portfolio/samples/finance/profiles/example.csv");
+    const rows = sample.result.children[1].children;
+    const raise = rows.find((row) => row.children?.[0]?.textContent === "annual_raise");
+    assert.equal(raise.children[1].textContent, "3.00%");
+    assert.match(sample.result.children[2].getAttribute("aria-label"), /take_home_pay.*401k/);
+    assert.match(sample.result.children[3].getAttribute("aria-label"), /annual_raise/);
+    assert.ok(sample.result.children[3].children.some((child) => child.textContent === "3.00%"));
     local.input.files = [{ name: "broken.txt", size: 1 }];
     await local.loadFiles();
     assert.equal(local.status.getAttribute("role"), "alert");

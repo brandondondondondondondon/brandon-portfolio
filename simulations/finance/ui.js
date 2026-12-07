@@ -52,9 +52,10 @@ export function appendFinanceChart(container, simulation, values, options) {
     svg.append(element("line", { x1: left, y1: y, x2: left + width, y2: y, stroke: "#555052" }));
     const amount = maximum - scale * tick / 4;
     const magnitude = Math.abs(amount);
-    label(left - 12, y + 6, `${amount < 0 ? "-" : ""}$${magnitude.toLocaleString("en-US", {
+    const formatted = simulation.chart.formatTick ? simulation.chart.formatTick(amount) : `${amount < 0 ? "-" : ""}$${magnitude.toLocaleString("en-US", {
       notation: magnitude >= 1000000 ? "compact" : "standard", maximumFractionDigits: magnitude >= 1000000 ? 1 : 0
-    })}`, {
+    })}`;
+    label(left - 12, y + 6, formatted, {
       "text-anchor": "end", "font-size": 15, fill: "#c4c0c3"
     });
   }

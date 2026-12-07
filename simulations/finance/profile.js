@@ -3,8 +3,15 @@ import { accountDate, parseTable } from "./account.js";
 export const PROFILE_SAMPLE = "samples/finance/profiles/example.csv";
 
 const NAME = /^[a-zA-Z0-9_]+$/;
-const OPERATIONS = ["set", "increase", "compound", "fund", "transfer", "deduct"];
+const OPERATIONS = ["set", "sample", "increase", "compound", "fund", "transfer", "deduct"];
 const TYPES = ["monetary", "percentage", "annualized_pct"];
+
+function reference(value, description) {
+  if (!value?.startsWith("$")) return null;
+  const name = value.slice(1);
+  if (!NAME.test(name)) throw new Error(`${description} must reference a property name after $.`);
+  return name;
+}
 
 function number(value, description) {
   if (value === "" || !Number.isFinite(Number(value))) throw new Error(`${description} must be a number.`);
@@ -28,6 +35,7 @@ export function parseProfileFiles(files) {
   if (!files.length) throw new Error("Choose at least one profile.");
   const rows = [];
   const defaults = Object.create(null);
+  const types = Object.create(null);
   for (const { name, text } of files) {
     const table = parseTable(text.replace(/^\uFEFF/, ""));
     if (table.length < 2) throw new Error(`${name}: profile needs a header and at least one row.`);
@@ -51,14 +59,20 @@ export function parseProfileFiles(files) {
       if (!NAME.test(data.target) || ["self", "serial"].includes(data.target) || (data.source !== "self" && !NAME.test(data.source))) throw new Error(`${location}: invalid target or source name.`);
       if (data.id && !NAME.test(data.id)) throw new Error(`${location}: invalid behavior id.`);
       if (data.from && !NAME.test(data.from)) throw new Error(`${location}: invalid from property name.`);
-      if (data.target_type && data.target_type !== "monetary") throw new Error(`${location}: only monetary properties are supported.`);
+      if (data.target_type) {
+        if (!["monetary", "percentage"].includes(data.target_type)) throw new Error(`${location}: target_type must be monetary or percentage.`);
+        if (Object.hasOwn(types, data.target) && types[data.target] !== data.target_type) throw new Error(`${location}: conflicting types for ${data.target}.`);
+        types[data.target] = data.target_type;
+      }
       if (data.default !== "") {
         const initial = number(data.default, `${location} default`);
         if (Object.hasOwn(defaults, data.target) && defaults[data.target] !== initial) throw new Error(`${location}: conflicting defaults for ${data.target}.`);
         defaults[data.target] = initial;
       }
-      const values = data.value.startsWith("[") ? list(data.value, `${location} value`) : [number(data.value, `${location} value`)];
+      const valueReference = reference(data.value, `${location} value`);
+      const values = valueReference ? [] : data.value.startsWith("[") ? list(data.value, `${location} value`) : [number(data.value, `${location} value`)];
       const weights = data.weights ? list(data.weights, `${location} weights`) : null;
+      if (valueReference && weights) throw new Error(`${location}: property values cannot have weights.`);
       if (values.length > 1 && !weights) throw new Error(`${location}: multiple values require weights.`);
       if (weights && (weights.length !== values.length || weights.some((weight) => weight < 0))) {
         throw new Error(`${location}: weights must match values and be non-negative.`);
@@ -80,9 +94,10 @@ export function parseProfileFiles(files) {
       const limitFunction = data.limit_function || "";
       if (!["", "maximum", "minimum", "annual_sum"].includes(limitFunction)) throw new Error(`${location}: unsupported limit_function.`);
       if (!limitFunction && data.limit) throw new Error(`${location}: limit requires a limit_function.`);
-      const limit = limitFunction ? number(data.limit, `${location} limit`) : null;
-      if (limitFunction === "annual_sum" && limit < 0) throw new Error(`${location}: annual_sum limit cannot be negative.`);
-      if (limitFunction === "annual_sum" && data.operation === "set") throw new Error(`${location}: annual_sum cannot limit a set operation.`);
+      const limitReference = limitFunction ? reference(data.limit, `${location} limit`) : null;
+      const limit = limitFunction && !limitReference ? number(data.limit, `${location} limit`) : null;
+      if (limitFunction === "annual_sum" && limit !== null && limit < 0) throw new Error(`${location}: annual_sum limit cannot be negative.`);
+      if (limitFunction === "annual_sum" && ["set", "sample"].includes(data.operation)) throw new Error(`${location}: annual_sum cannot limit a set or sample operation.`);
       const condition = data.condition || "";
       if (!["", "remaining_balance", "under_annual_limit"].includes(condition)) throw new Error(`${location}: unsupported condition.`);
       if (condition === "under_annual_limit" && limitFunction !== "annual_sum") throw new Error(`${location}: under_annual_limit requires annual_sum.`);
@@ -90,12 +105,13 @@ export function parseProfileFiles(files) {
       if (data.operation === "set" && data.operation_type === "monetary" && (year === null || month === null)) {
         throw new Error(`${location}: monetary set requires a specific year and month.`);
       }
+      if (data.operation === "sample" && data.operation_type !== "monetary") throw new Error(`${location}: sample requires monetary operation_type.`);
       if (data.operation === "transfer" && data.source === "self" && !data.from) {
         throw new Error(`${location}: operation requires a source property.`);
       }
       if (data.from && data.operation !== "transfer") throw new Error(`${location}: from is only valid for a transfer.`);
       if (rows.length >= 500) throw new Error("Profiles may contain at most 500 behavior rows.");
-      const row = { ...data, year, month, values, weights, distribution, step, defaultWeight, limitFunction, limit, condition, location };
+      const row = { ...data, year, month, values, weights, distribution, step, defaultWeight, limitFunction, limit, valueReference, limitReference, condition, location };
       row.choices = weightedChoices(row);
       rows.push(row);
     }
@@ -104,9 +120,13 @@ export function parseProfileFiles(files) {
     if (!Object.hasOwn(defaults, row.target)) throw new Error(`${row.location}: ${row.target} needs a default in a profile row.`);
     if (row.source !== "self" && !Object.hasOwn(defaults, row.source)) throw new Error(`${row.location}: ${row.source} needs a default in a profile row.`);
     if (row.from && !Object.hasOwn(defaults, row.from)) throw new Error(`${row.location}: ${row.from} needs a default in a profile row.`);
+    for (const name of [row.valueReference, row.limitReference]) {
+      if (name && !Object.hasOwn(defaults, name)) throw new Error(`${row.location}: ${name} needs a default in a profile row.`);
+    }
     if (row.operation === "transfer" && (row.from || row.source) === row.target) throw new Error(`${row.location}: transfer source and target must differ.`);
   }
-  return { rows, defaults };
+  for (const name of Object.keys(defaults)) if (!Object.hasOwn(types, name)) types[name] = "monetary";
+  return { rows, defaults, types };
 }
 
 export function parseOverrides(text) {
@@ -204,22 +224,24 @@ export function simulateProfiles(profile, options) {
       state[name] = value;
     };
     for (const { row } of [...selected.values()].sort((a, b) => a.index - b.index)) {
-      const factor = weightedValue(row, random);
+      const factor = row.valueReference ? state[row.valueReference] : weightedValue(row, random);
       const source = row.source === "self" ? state[row.target] : state[row.source];
       let amount = row.condition === "remaining_balance" ? state[row.from || row.source] : row.operation_type === "monetary" ? factor : source * factor / (row.operation_type === "annualized_pct" ? 12 : 1);
       if (!Number.isFinite(amount)) throw new Error(`${row.location}: calculated amount is too large.`);
       if (["fund", "transfer", "deduct"].includes(row.operation) && amount < 0) throw new Error(`${row.location}: calculated flow cannot be negative.`);
+      const limit = row.limitReference ? state[row.limitReference] : row.limit;
       if (row.limitFunction === "annual_sum") {
+        if (limit < 0) throw new Error(`${row.location}: annual_sum limit cannot be negative.`);
         if (amount < 0) throw new Error(`${row.location}: annual_sum cannot limit a negative change.`);
         const key = `${row.operation}|${row.target}`;
-        amount = Math.min(amount, Math.max(0, row.limit - (annual[key] ?? 0)));
+        amount = Math.min(amount, Math.max(0, limit - (annual[key] ?? 0)));
         annual[key] = (annual[key] ?? 0) + amount;
       }
-      let result = row.operation === "set" ? amount : row.operation === "deduct" ? state[row.target] - amount : state[row.target] + amount;
-      if (row.limitFunction === "maximum") result = Math.min(result, row.limit);
-      if (row.limitFunction === "minimum") result = Math.max(result, row.limit);
+      let result = ["set", "sample"].includes(row.operation) ? amount : row.operation === "deduct" ? state[row.target] - amount : state[row.target] + amount;
+      if (row.limitFunction === "maximum") result = Math.min(result, limit);
+      if (row.limitFunction === "minimum") result = Math.max(result, limit);
       if (row.operation === "transfer") {
-        const actual = result - state[row.target];
+        const actual = ["maximum", "minimum"].includes(row.limitFunction) ? result - state[row.target] : amount;
         if (actual < 0 || actual > amount + 1e-8) throw new Error(`${row.location}: limit would make the transfer invalid.`);
         const from = row.from || row.source;
         apply(from, state[from] - actual);
@@ -228,5 +250,5 @@ export function simulateProfiles(profile, options) {
     }
     points.push({ serial, ...state });
   }
-  return { points, state, totals, chart };
+  return { points, state, totals, chart, types: profile.types };
 }

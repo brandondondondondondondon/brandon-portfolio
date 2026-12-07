@@ -3,6 +3,8 @@ import { PROFILE_SAMPLE, parseProfileFiles, simulateProfiles } from "./profile.j
 import { appendFinanceChart } from "./ui.js";
 
 const money = (value) => `${value < 0 ? "-" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const percentageFormatter = new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const percentage = (value) => percentageFormatter.format(value);
 
 class FinanceProfile extends HTMLElement {
   constructor() {
@@ -95,7 +97,8 @@ class FinanceProfile extends HTMLElement {
         table.append(header);
         for (const [name, value] of Object.entries(simulation.state)) {
           const row = document.createElement("tr");
-          for (const text of [name, money(value), money(simulation.totals[name].added), money(simulation.totals[name].removed)]) {
+          const format = simulation.types[name] === "percentage" ? percentage : money;
+          for (const text of [name, format(value), format(simulation.totals[name].added), format(simulation.totals[name].removed)]) {
             const cell = document.createElement("td");
             cell.textContent = text;
             row.append(cell);
@@ -105,12 +108,19 @@ class FinanceProfile extends HTMLElement {
         this.result.append(summary, table);
       }
       if (this.getAttribute("output") !== "summary") {
-        appendFinanceChart(this.result, {
-          label: "Profile properties",
-          calculate: () => simulation,
-          summary: () => summaryText,
-          chart: { series: simulation.chart.map((name) => [name, name]), start, end, time: "month" }
-        }, this.values, { size: this.getAttribute("size") });
+        for (const type of ["monetary", "percentage"]) {
+          const names = simulation.chart.filter((name) => simulation.types[name] === type);
+          if (!names.length) continue;
+          appendFinanceChart(this.result, {
+            label: type === "percentage" ? "Profile percentages" : "Profile properties",
+            calculate: () => simulation,
+            summary: () => summaryText,
+            chart: {
+              series: names.map((name) => [name, name]), start, end, time: "month",
+              ...(type === "percentage" ? { formatTick: percentage } : {})
+            }
+          }, this.values, { size: this.getAttribute("size") });
+        }
       }
     } catch (error) {
       if (!this.isConnected || generation !== this.generation) return;
