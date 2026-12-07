@@ -162,8 +162,8 @@ async function start() {
     } else if (event.key === "Control" || event.key === "Shift" || event.key === "Alt" || event.key === "Meta") {
       // Ignore modifier keys
       return;
-    } else if (event.key.length === 1) {
-      // Add printable character
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      // Add printable character (but not if Ctrl/Cmd/Alt is held - let system handle that)
       event.preventDefault();
       command += event.key;
       lastCompletion = null;
