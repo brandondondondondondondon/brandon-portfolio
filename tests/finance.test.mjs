@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { calculateLoan, calculateRetirement } from "./simulations/finance/math.js";
-import { SIMULATIONS } from "./apps/simulate/registry.js";
-import { accountContext, accountDate, equivalentAnnualRates, parseAccount, projectAccount } from "./simulations/finance/account.js";
-import { parseProfileFiles, simulateProfiles } from "./simulations/finance/profile.js";
+import { calculateLoan, calculateRetirement } from "../apps/simulate/simulations/finance/math.js";
+import { SIMULATIONS } from "../apps/simulate/registry.js";
+import { accountContext, accountDate, equivalentAnnualRates, parseAccount, projectAccount } from "../apps/simulate/simulations/finance/account.js";
+import { parseProfileFiles, simulateProfiles } from "../apps/simulate/simulations/finance/profile.js";
 
 function close(actual, expected, tolerance = 0.01) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be near ${expected}`);
@@ -106,7 +106,7 @@ test("annual caps and remaining-balance transfers preserve the unspent amount", 
 });
 
 test("career profile allocates salary, matches actual contributions and increases its cap", async () => {
-  const text = await readFile(new URL("./public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
+  const text = await readFile(new URL("../public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
   const parsed = parseProfileFiles([{ name: "example.csv", text }]);
   const options = { ...profileOptions, months: 24, set: "current_salary:120000", chart: "take_home_pay,401k,annual_raise" };
   const result = simulateProfiles(parsed, options);
@@ -159,11 +159,11 @@ test("career profile allocates salary, matches actual contributions and increase
   close(paychecks.points[11].first_net, 4205.42625);
   close(paychecks.points[11].take_home_pay - paychecks.points[11].first_net, 4880.42625);
   const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-checking.csv"].map(async (name) => ({
-    name, text: await readFile(new URL(`./public/samples/finance/profiles/${name}`, import.meta.url), "utf8")
+    name, text: await readFile(new URL(`../public/samples/finance/profiles/${name}`, import.meta.url), "utf8")
   })));
   const combined = simulateProfiles(parseProfileFiles(files), options);
   assert.deepEqual(combined.points, result.points);
-  const expensesText = await readFile(new URL("./public/samples/finance/profiles/03-expenses.csv", import.meta.url), "utf8");
+  const expensesText = await readFile(new URL("../public/samples/finance/profiles/03-expenses.csv", import.meta.url), "utf8");
   const withExpenses = simulateProfiles(parseProfileFiles([...files, { name: "expenses.csv", text: expensesText }]), { ...options, months: 12 });
   close(withExpenses.state.primary_checking, 22120.23);
   close(withExpenses.state["401k_contributions"], 16800);
@@ -286,7 +286,7 @@ test("annual rate scenarios represent the same repeated monthly return", () => {
 
 test("five-year sample files parse and project their documented assumptions", async () => {
   for (const [name, annual, contribution] of [["savings", 0.04, 250], ["cd", 0.05, 0], ["401k", null, 750]]) {
-    const text = await readFile(new URL(`./public/samples/finance/${name}.csv`, import.meta.url), "utf8");
+    const text = await readFile(new URL(`../public/samples/finance/${name}.csv`, import.meta.url), "utf8");
     const history = parseAccount(text);
     assert.equal(history.length, 60);
     assert.equal(accountDate(history[0].serial), "2021-01");
@@ -304,7 +304,7 @@ test("five-year sample files parse and project their documented assumptions", as
 
 test("three-year scenarios reflect their illustrative cash flows and returns", async () => {
   for (const [name, rate, payment] of [["mortgage", 0.065 / 12, 2275.44], ["auto-loan", 0.075 / 12, 518.70], ["credit-card", 0.2499 / 12, null], ["401k-career", null, 0]]) {
-    const history = parseAccount(await readFile(new URL(`./public/samples/finance/${name}.csv`, import.meta.url), "utf8"));
+    const history = parseAccount(await readFile(new URL(`../public/samples/finance/${name}.csv`, import.meta.url), "utf8"));
     assert.equal(history.length, 36);
     assert.equal(accountDate(history[0].serial), "2023-01");
     assert.equal(accountDate(history.at(-1).serial), "2025-12");
@@ -415,8 +415,8 @@ test("account source opens the picker or loads a bundled sample and reports erro
       status: 404,
       text: async () => responseText
     }));
-    await import("./simulations/finance/account-ui.js");
-    await import("./simulations/finance/profile-ui.js");
+    await import("../apps/simulate/simulations/finance/account-ui.js");
+    await import("../apps/simulate/simulations/finance/profile-ui.js");
     const makeProfile = (file = "ask", type = "auto", output = "summary") => {
       const profile = new Profile();
       profile.setAttribute("accept", '[".csv",".tsv"]');
@@ -484,14 +484,14 @@ test("account source opens the picker or loads a bundled sample and reports erro
     assert.equal(local.input.multiple, true);
     assert.equal(local.input.pickerOpened, true);
     const files = await Promise.all(["01-income.csv", "02-investment.csv", "03-checking.csv"].map(async (name) => {
-      const text = await readFile(new URL(`./public/samples/finance/profiles/${name}`, import.meta.url), "utf8");
+      const text = await readFile(new URL(`../public/samples/finance/profiles/${name}`, import.meta.url), "utf8");
       return { name, size: text.length, text: async () => text };
     }));
     local.input.files = files;
     await local.loadFiles();
     assert.match(local.status.textContent, /analyzed locally/);
     assert.equal(local.result.children[1].children[0].textContent, "Property values and cumulative changes");
-    responseText = await readFile(new URL("./public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
+    responseText = await readFile(new URL("../public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
     const sample = makeFinanceProfile("samples/finance/profiles/example.csv", "both");
     await new Promise((resolve) => setImmediate(resolve));
     assert.match(sample.status.textContent, /Bundled profile analyzed/);

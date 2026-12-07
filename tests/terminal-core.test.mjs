@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
-import { createTerminal } from "./terminal-core.mjs";
-import { SIMULATIONS } from "./apps/simulate/registry.js";
+import { createTerminal } from "../terminal-core.mjs";
+import { SIMULATIONS } from "../apps/simulate/registry.js";
 
-const root = JSON.parse(await readFile(new URL("./file-system/index.json", import.meta.url)));
-const readJSON = async (path) => JSON.parse(await readFile(new URL(`./file-system/${path}`, import.meta.url)));
+const root = JSON.parse(await readFile(new URL("../file-system/index.json", import.meta.url)));
+const readJSON = async (path) => JSON.parse(await readFile(new URL(`../file-system/${path}`, import.meta.url)));
 
 test("navigates and reads indexed JSON content", async () => {
   const terminal = createTerminal(root, readJSON);
@@ -214,7 +214,7 @@ test("keeps indexed simulation definitions and registered implementations in syn
       continue;
     }
     assert.equal(typeof simulation.project, "string", `missing project for ${type}`);
-    await access(new URL(`./${simulation.project}`, import.meta.url)).catch((error) => {
+    await access(new URL(`../${simulation.project}`, import.meta.url)).catch((error) => {
       throw new Error(`Missing project for ${type}: ${simulation.project}`, { cause: error });
     });
   }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sortTrace } from "./simulations/computation/sort.js";
+import { sortTrace } from "../apps/simulate/simulations/computation/sort.js";
 
 test("sorting algorithms produce ascending results and preserve their input", () => {
   for (const algorithm of ["bubble", "insertion", "selection"]) {

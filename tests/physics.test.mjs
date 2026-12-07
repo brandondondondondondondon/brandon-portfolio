@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateProjectile, projectileAtTime } from "./simulations/physics/math.js";
-import { SIMULATIONS } from "./apps/simulate/registry.js";
+import { calculateProjectile, projectileAtTime } from "../apps/simulate/simulations/physics/math.js";
+import { SIMULATIONS } from "../apps/simulate/registry.js";
 
 test("calculates a ground-level projectile", () => {
   const result = calculateProjectile({ speed: 20, angle: 45, height: 0, gravity: 9.81 });

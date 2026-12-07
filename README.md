@@ -411,8 +411,8 @@ configured directory. The `.json` extension is optional. Simulation types must b
 supported by the app; files cannot execute arbitrary code.
 
 The shared simulator command, path completion, and renderer live in
-`apps/simulate/`. Simulation implementations live in `simulations/physics/`,
-`simulations/computation/`, `simulations/audio/`, and `simulations/finance/`. Supported types are
+`apps/simulate/`. Simulation implementations live in its `simulations/physics/`,
+`simulations/computation/`, `simulations/audio/`, and `simulations/finance/` directories. Supported types are
 registered in `apps/simulate/registry.js`; the build uses this registry to include their
 projects. Adding a simulation also requires a definition in `file-system/`
 and an entry in the filesystem index; a JSON file alone cannot register a new
@@ -443,8 +443,9 @@ The former notebook page URLs have been replaced by terminal content.
 
 ## Test
 
-Run `npm test` from the repository root to check terminal behavior, physics
-calculations, sorting behavior, playback, audio analysis, and financial projections.
+Tests live in `tests/`. Run `npm test` from the repository root to check terminal
+behavior, physics calculations, sorting behavior, playback, audio analysis,
+and financial projections.
 
 ## Customize the style
 

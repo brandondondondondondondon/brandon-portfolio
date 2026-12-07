@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPlayback } from "./apps/simulate/playback.js";
+import { createPlayback } from "../apps/simulate/playback.js";
 
 function fakePlayer() {
   const calls = [];

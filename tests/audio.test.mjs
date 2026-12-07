@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeAudio } from "./simulations/audio/analysis.js";
-import { validateAudioFile } from "./simulations/audio/file.js";
+import { analyzeAudio } from "../apps/simulate/simulations/audio/analysis.js";
+import { validateAudioFile } from "../apps/simulate/simulations/audio/file.js";
 
 function tone(frequency, amplitude, seconds = 1) {
   const rate = 44100;

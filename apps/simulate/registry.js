@@ -1,15 +1,15 @@
-import { calculateProjectile, projectileAtTime } from "../../simulations/physics/math.js";
-import { sortTrace } from "../../simulations/computation/sort.js";
-import { calculateLoan, calculateRetirement } from "../../simulations/finance/math.js";
-import { ACCOUNT_SAMPLES, ACCOUNT_TYPES, validateAccountOptions } from "../../simulations/finance/account.js";
-import { PROFILE_SAMPLE, validateProfileOptions } from "../../simulations/finance/profile.js";
+import { calculateProjectile, projectileAtTime } from "./simulations/physics/math.js";
+import { sortTrace } from "./simulations/computation/sort.js";
+import { calculateLoan, calculateRetirement } from "./simulations/finance/math.js";
+import { ACCOUNT_SAMPLES, ACCOUNT_TYPES, validateAccountOptions } from "./simulations/finance/account.js";
+import { PROFILE_SAMPLE, validateProfileOptions } from "./simulations/finance/profile.js";
 
 const money = (value) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function sorting(label, algorithm) {
   return {
     label,
-    project: "simulations/computation/sorting.js",
+    project: "apps/simulate/simulations/computation/sorting.js",
     parameters: { values: "number-list" },
     description: `${label} sorts integers in ascending order.`,
     calculate: ({ values }) => sortTrace(algorithm, values),
@@ -24,7 +24,7 @@ function sorting(label, algorithm) {
 export const SIMULATIONS = {
   projectile: {
     label: "Projectile",
-    project: "simulations/physics/projectile.js",
+    project: "apps/simulate/simulations/physics/projectile.js",
     parameters: { speed: "number", angle: "number", height: "number", gravity: "number" },
     description: "Projectile motion assumes level ground and no air resistance.",
     calculate: calculateProjectile,

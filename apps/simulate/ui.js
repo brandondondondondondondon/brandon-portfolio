@@ -1,9 +1,9 @@
 import "./player.js";
-import "../../simulations/audio/ui.js";
-import "../../simulations/finance/account-ui.js";
-import "../../simulations/finance/profile-ui.js";
+import "./simulations/audio/ui.js";
+import "./simulations/finance/account-ui.js";
+import "./simulations/finance/profile-ui.js";
 import { SIMULATIONS } from "./registry.js";
-import { appendFinanceChart } from "../../simulations/finance/ui.js";
+import { appendFinanceChart } from "./simulations/finance/ui.js";
 
 export function appendSimulation(output, type, values, options, definition) {
   const simulation = Object.hasOwn(SIMULATIONS, type) ? SIMULATIONS[type] : null;
