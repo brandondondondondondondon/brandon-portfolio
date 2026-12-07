@@ -87,6 +87,12 @@ async function start() {
   }
 
   input.addEventListener("keydown", async (event) => {
+    if (event.key === "Enter" && event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
+      // Ctrl+Enter submits the form
+      event.preventDefault();
+      form.dispatchEvent(new Event("submit"));
+      return;
+    }
     if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
       const original = input.value;
       if (/^\s*simulate\s+/.test(original)) {

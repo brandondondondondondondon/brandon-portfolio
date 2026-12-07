@@ -139,7 +139,9 @@ export function createTerminal(root, readFile) {
   }
 
   async function execute(input) {
-    const words = input.trim().split(/\s+/).filter(Boolean);
+    // Handle line continuations: backslash-newline means the command continues
+    const normalized = input.replace(/\\\n\s*/g, " ");
+    const words = normalized.trim().split(/\s+/).filter(Boolean);
     if (!words.length) return { output: "" };
     const [command, ...args] = words;
     if (!COMMANDS.includes(command)) {
@@ -152,7 +154,7 @@ export function createTerminal(root, readFile) {
       return { output: `${command}: expected at most one path` };
     }
     if (command === "help") {
-      return { output: "help                   Show available commands\nls [path]              List files and directories\ncd [path]              Change directory\npwd                    Show current directory\ncat <path>             Read a file\nman <application>      Show an application manual\nsimulate <file> [opts] Run a simulation\nsimulate help <file>   Show simulation parameters\nclear                  Clear the screen\n\nPaths are relative to the current directory. ~ is /home/visitors; / is the filesystem root.\nPress Tab to complete commands and paths; press it twice to list matches." };
+      return { output: "help                   Show available commands\nls [path]              List files and directories\ncd [path]              Change directory\npwd                    Show current directory\ncat <path>             Read a file\nman <application>      Show an application manual\nsimulate <file> [opts] Run a simulation\nsimulate help <file>   Show simulation parameters\nclear                  Clear the screen\n\nPaths are relative to the current directory. ~ is /home/visitors; / is the filesystem root.\nPress Tab to complete commands and paths; press it twice to list matches.\nPress Ctrl+Enter to submit multi-line commands, or end a line with \\ to continue." };
     }
     if (command === "pwd") return { output: `/${current.join("/")}` };
     if (command === "clear") return { output: "", clear: true };

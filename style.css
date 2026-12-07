@@ -45,9 +45,10 @@ body {
 .output-line { white-space: pre-wrap; }
 .command-echo, .prompt { color: var(--accent); }
 .command-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-.command-line input { flex: 1 1 12ch; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; caret-color: var(--accent); }
+.command-line input, .command-line textarea { flex: 1 1 12ch; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; caret-color: var(--accent); resize: vertical; }
+.command-line textarea { align-self: flex-start; min-height: 1.5em; }
 .command-line:focus-within { outline: 1px dotted var(--border); outline-offset: 4px; }
-.command-line input:disabled { opacity: .6; }
+.command-line input:disabled, .command-line textarea:disabled { opacity: .6; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .simulation-output { margin-bottom: 1em; }
