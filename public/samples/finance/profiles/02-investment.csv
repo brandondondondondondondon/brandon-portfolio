@@ -33,4 +33,6 @@ medicare,monetary,0,,,fund,$payroll_tax_medicare,,contributions,,
 life_insurance,monetary,0,,,fund,$payroll_deduction_roth_life_insurance,,contributions,,
 401k_contributions,monetary,0,,,fund,$payroll_pretax_deduction_401k,,contributions,,
 employer_match,monetary,0,,,fund,$payroll_pretax_deduction_401k * 0.5,,contributions,,
+401k_individual_total,monetary,0,,,increase,$payroll_pretax_deduction_401k,,,,
+401k_employer_total,monetary,0,,,increase,$payroll_pretax_deduction_401k * 0.5,,,,
 401k,monetary,0,,,fund,$payroll_pretax_deduction_401k * 1.5,,,,balance
