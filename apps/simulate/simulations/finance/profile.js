@@ -3,6 +3,7 @@ import { evaluateFormula, parseFormulaProfiles } from "./profile-formulas.js";
 
 export const PROFILE_SAMPLE = "samples/finance/profiles/example.csv";
 export const PROFILE_HISTORICAL = "samples/finance/profiles/historical.csv";
+export const PROFILE_PROJECTION = "samples/finance/profiles/projection.csv";
 
 const NAME = /^[a-zA-Z0-9_]+$/;
 const OPERATIONS = ["set", "sample", "increase", "compound", "fund", "transfer", "deduct"];
