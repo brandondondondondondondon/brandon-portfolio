@@ -564,8 +564,10 @@ be unaffordable at low incomes. If taxable pay or take-home pay is negative,
 the example reports an error rather than projecting a shortfall; adjust the
 assumptions for your situation.
 
-The 401(k) earns an illustrative 0.75% monthly return after contributions.
-`401k_contributions` tracks employee contributions, `employer_match` tracks
+The 401(k) earns a realistic 0.57% monthly return after contributions,
+equivalent to approximately 7% annualized. This represents a conservative
+long-term average for a diversified portfolio; actual returns vary by year and
+asset allocation. `401k_contributions` tracks employee contributions, `employer_match` tracks
 employer contributions, and `401k_gains` tracks investment gains or losses
 since the simulation started. They are already included in the 401(k) balance;
 do not add them to it again. The starting balance is $0; use `--set 401k:...`
@@ -573,7 +575,7 @@ to supply another starting balance. An initial balance is separate from the
 tracked contributions and gains.
 The `401k_monthly_return` property sets the rate for both the gain tracker and
 the 401(k) balance; for example, `--set 401k_monthly_return:0.005` uses 0.5%
-monthly instead.
+monthly (approximately 6.2% annualized) instead.
 
 These figures are fictional, not current tax limits or market forecasts. The
 flat income tax is not a tax-bracket calculation; Social Security has no wage

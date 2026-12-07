@@ -132,7 +132,7 @@ test("annual caps and remaining-balance transfers preserve the unspent amount", 
 test("career profile runs paycheck events and reports first paycheck values", async () => {
   const text = await readFile(new URL("../public/samples/finance/profiles/example.csv", import.meta.url), "utf8");
   const parsed = parseProfileFiles([{ name: "example.csv", text }]);
-  const options = { ...profileOptions, months: 24, set: "job:5000", chart: "take_home_pay,401k,annual_raise" };
+  const options = { ...profileOptions, months: 24, set: "job:5000,401k_monthly_return:0.0075", chart: "take_home_pay,401k,annual_raise" };
   const result = simulateProfiles(parsed, options);
   close(result.initial.job, 5000);
   close(result.initial.income, 5000);
