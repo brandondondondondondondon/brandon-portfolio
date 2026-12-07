@@ -5,6 +5,7 @@ import { calculateLoan, calculateRetirement } from "../apps/simulate/simulations
 import { SIMULATIONS } from "../apps/simulate/registry.js";
 import { accountContext, accountDate, equivalentAnnualRates, parseAccount, projectAccount } from "../apps/simulate/simulations/finance/account.js";
 import { parseProfileFiles, simulateProfiles } from "../apps/simulate/simulations/finance/profile.js";
+import { assertSimulation, FormulaProfileBuilder, loadSampleFiles, parseSampleFiles, simulateSampleFiles } from "./finance-harness.mjs";
 
 function close(actual, expected, tolerance = 0.01) {
   assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be near ${expected}`);
