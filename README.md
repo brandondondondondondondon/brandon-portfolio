@@ -108,6 +108,69 @@ and payments are made monthly. The estimate excludes fees, taxes, insurance,
 extra payments, and per-payment rounding. The chart compares remaining balance
 with cumulative principal and interest paid.
 
+#### Mortgage & Loan Modeling
+
+The example profile includes mortgage and property tax calculations with full tracking:
+
+```text
+simulate finance/profile --file samples/finance/profiles/example.csv --months 360
+```
+
+Modify these variables in `example.csv` to customize:
+
+**Mortgage:**
+- `mortgage_principal`: Loan amount (e.g., 360000)
+- `mortgage_annual_rate`: Interest rate (e.g., 6.5%)
+- `mortgage_term_months`: Term in months (e.g., 360 for 30 years)
+- `mortgage_monthly_payment`: Fixed payment amount
+
+**Property Tax:**
+- `property_appraised_value`: Home value for tax assessment (e.g., 500000)
+- `property_tax_rate`: Local annual tax rate (e.g., 0.012 for 1.2%)
+
+The profile tracks monthly:
+- `mortgage_month_interest`: Interest accrued
+- `mortgage_month_principal`: Principal paid
+- `mortgage_balance`: Remaining balance
+- `mortgage_interest_paid`: Cumulative interest
+- `mortgage_principal_paid`: Cumulative principal
+- `property_tax_monthly`: Monthly property tax (annual ÷ 12)
+- `property_tax_paid`: Cumulative property tax
+
+Customize with `--set` flags:
+
+```text
+simulate finance/profile --file samples/finance/profiles/example.csv \
+  --set property_appraised_value:450000 \
+  --set property_tax_rate:0.015 \
+  --months 360
+```
+
+For loan analysis and scenario comparison, use:
+
+```bash
+node apps/simulate/simulations/finance/mortgage-analysis.js
+```
+
+This tool uses the underlying `loan.js` module to generate detailed reports comparing different rates, terms, and extra payment scenarios. Example: $360k at 6.5% for 30 years = $2,275/month. Adding $200/month extra saves $108,915 in interest and 6+ years.
+
+See `apps/simulate/simulations/finance/loan.js` for the calculation library.
+
+The profile simulation displays an annual breakdown summarizing the first year's income and deductions:
+
+- **Gross Income (annual)**: Total income over 12 months
+- **Deductions**: Insurance, HSA, 401(k), and tax contributions
+- **Gross Take-Home Pay (annual)**: Income after all deductions
+
+Filter and customize the annual breakdown with `--breakdown`:
+
+```text
+simulate finance/profile --file samples/finance/profiles/example.csv \
+  --breakdown income:take_home_pay \
+  --breakdown-exclude annual_401k_individual_limit \
+  --months 360
+```
+
 The 401(k) projection uses a constant *effective* annual return converted to an
 equivalent monthly rate. Your and your employer's fixed dollar contributions
 are added at each month end. The summary separates contributions, starting
