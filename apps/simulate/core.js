@@ -104,7 +104,10 @@ export function simulationParameters(simulation, flags) {
   for (const parameter of simulation.parameters) {
     const value = values[parameter.name];
     if (parameter.type === "file") {
-      validateFileChoice(simulation, parameter, value, `--${parameter.name}`);
+      const filesToValidate = Array.isArray(value) ? value : [value];
+      for (const file of filesToValidate) {
+        validateFileChoice(simulation, parameter, file, `--${parameter.name}`);
+      }
     } else if (parameter.type === "choice") {
       if (!parameter.choices.includes(value)) throw new Error(`--${parameter.name} must be one of: ${parameter.choices.join(", ")}`);
     } else if (parameter.type === "text") {
