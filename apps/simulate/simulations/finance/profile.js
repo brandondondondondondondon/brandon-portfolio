@@ -527,25 +527,33 @@ export function simulateProfiles(profile, options) {
     const intervalMonths = options["checkin-interval"] * 12;
     for (let month = intervalMonths; month < options.months; month += intervalMonths) {
       if (month < points.length) {
+        const point = points[month];
         checkins.push({ 
           month, 
           year: options["checkin-interval"] * Math.ceil(month / intervalMonths), 
-          point: points[month],
-          individualContribution: points[month].payroll_pretax_deduction_401k ?? 0,
-          employerContribution: points[month].employer_match ?? 0
+          point,
+          individualContribution: point.payroll_pretax_deduction_401k ?? 0,
+          employerContribution: point.employer_match ?? 0,
+          annualSalary: (point.income ?? 0) * 26,
+          estimatedAnnualTax: ((point.payroll_tax_federal ?? 0) + (point.payroll_tax_state ?? 0) + (point.payroll_tax_social_security ?? 0) + (point.payroll_tax_medicare ?? 0)) * 26,
+          estimatedAnnualTakeHome: (point.take_home_pay ?? 0) * 26
         });
       }
     }
     if (points.length > 0) {
       const lastMonth = points.length - 1;
       const lastYear = Math.floor(lastMonth / 12);
+      const point = points[lastMonth];
       checkins.push({ 
         month: lastMonth, 
         year: lastYear, 
-        point: points[lastMonth], 
+        point, 
         isFinal: true,
-        individualContribution: points[lastMonth].payroll_pretax_deduction_401k ?? 0,
-        employerContribution: points[lastMonth].employer_match ?? 0
+        individualContribution: point.payroll_pretax_deduction_401k ?? 0,
+        employerContribution: point.employer_match ?? 0,
+        annualSalary: (point.income ?? 0) * 26,
+        estimatedAnnualTax: ((point.payroll_tax_federal ?? 0) + (point.payroll_tax_state ?? 0) + (point.payroll_tax_social_security ?? 0) + (point.payroll_tax_medicare ?? 0)) * 26,
+        estimatedAnnualTakeHome: (point.take_home_pay ?? 0) * 26
       });
     }
   }
