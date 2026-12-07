@@ -824,9 +824,10 @@ test("account source opens the picker or loads a bundled sample and reports erro
       set: "job:5000", chart: "primary_checking,401k", breakdown: "income:take_home_pay"
     });
     await new Promise((resolve) => setImmediate(resolve));
-    assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /First-pay-period dependencies \(monetary\).*income: \$5,000\.00.*payroll_pretax_deduction_401k: \$700\.00.*take_home_pay: \$2,591\.67/);
-    assert.match(dependencyView.result.children[3].getAttribute("aria-label"), /First-pay-period dependencies \(percentage\).*401k_contribution_fraction: 14\.00%/);
-    assert.match(dependencyView.result.children[4].getAttribute("aria-label"), /Profile projection.*primary_checking.*401k/);
+    assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /Pay-period dependencies \(monetary\).*income: \$5,000\.00.*payroll_pretax_deduction_401k: \$700\.00.*take_home_pay: \$2,591\.67/);
+    assert.match(dependencyView.result.children[3].getAttribute("aria-label"), /Pay-period dependencies \(percentage\).*401k_contribution_fraction: 14\.00%/);
+    assert.match(dependencyView.result.children[4].getAttribute("aria-label"), /Annual breakdown \(sum over 12 months\)/);
+    assert.match(dependencyView.result.children[5].getAttribute("aria-label"), /Profile projection.*primary_checking.*401k/);
     assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /annual_401k_individual_limit/);
     const filteredView = makeFinanceProfile("samples/finance/profiles/example.csv", "both", {
       set: "job:5000", chart: "primary_checking,401k", breakdown: "income:take_home_pay", "breakdown-exclude": "annual_401k_individual_limit"

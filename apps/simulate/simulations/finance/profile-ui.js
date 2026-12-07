@@ -118,9 +118,30 @@ class FinanceProfile extends HTMLElement {
           if (!items.length) continue;
           appendFinanceBreakdown(this.result, items, start, {
             size: this.getAttribute("size"),
-            title: `First-pay-period dependencies (${type})`,
+            title: `Pay-period dependencies (${type})`,
             note: "Pay-period-end snapshots; amounts may overlap or cover different periods."
           }, type === "percentage" ? percentage : money);
+        }
+        if (simulation.breakdown.length) {
+          const monetaryNames = Object.keys(simulation.types).filter((name) => simulation.types[name] === "monetary");
+          const incomeIndex = monetaryNames.indexOf("income");
+          const takeHomeIndex = monetaryNames.indexOf("take_home_pay");
+          if (incomeIndex >= 0 && takeHomeIndex >= 0) {
+            const excluded = new Set(["taxable_pay", "payroll_fica_wages"]);
+            const annualItems = monetaryNames.slice(incomeIndex + 1, takeHomeIndex)
+              .filter((name) => !excluded.has(name))
+              .map((name) => ({
+                name,
+                value: simulation.firstYear[name] ?? 0
+              }));
+            if (annualItems.length) {
+              appendFinanceBreakdown(this.result, annualItems, start, {
+                size: this.getAttribute("size"),
+                title: "Annual breakdown (sum over 12 months)",
+                note: "Yearly totals of deductions and contributions."
+              }, money);
+            }
+          }
         }
         for (const type of ["monetary", "percentage"]) {
           const names = simulation.chart.filter((name) => simulation.types[name] === type);
