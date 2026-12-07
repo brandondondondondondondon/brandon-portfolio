@@ -172,9 +172,10 @@ export function parseOverrides(text) {
   const overrides = Object.create(null);
   if (text === "none") return overrides;
   for (const entry of text.split(",")) {
-    const parts = entry.split(":");
-    if (parts.length !== 2 || !NAME.test(parts[0]) || Object.hasOwn(overrides, parts[0])) throw new Error("Overrides must be unique name:value pairs.");
-    overrides[parts[0]] = number(parts[1], `Override ${parts[0]}`);
+    const parts = entry.trim().split(":");
+    if (parts.length !== 2 || !NAME.test(parts[0].trim()) || Object.hasOwn(overrides, parts[0].trim())) throw new Error("Overrides must be unique name:value pairs.");
+    const name = parts[0].trim();
+    overrides[name] = number(parts[1].trim(), `Override ${name}`);
   }
   return overrides;
 }
