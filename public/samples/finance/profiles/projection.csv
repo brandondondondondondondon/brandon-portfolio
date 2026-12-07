@@ -1,5 +1,5 @@
 target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind,id,after
-job,monetary,30000,yearly,2027,increase,$job * $annual_raise,,event,,,job_2027,
+job,monetary,30000,yearly,2027,increase,$job * $annual_raise,,event,,,job_2027,job_2026
 job_income,monetary,0,paycheck_26,,set,$job,,event,,,,
 disability,monetary,0,static,,,,,sum,,,,
 birth_year,monetary,1984,static,,,,,,,,,
