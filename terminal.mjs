@@ -171,6 +171,17 @@ async function start() {
     }
   });
 
+  document.addEventListener("paste", (event) => {
+    // Don't interfere with paste in nested form fields
+    if (event.target.closest("input, textarea, [contenteditable]")) return;
+    
+    event.preventDefault();
+    const pasted = event.clipboardData?.getData("text/plain") || "";
+    command += pasted;
+    lastCompletion = null;
+    updateDisplay();
+  });
+
   updateDisplay();
   output.scrollIntoView({ block: "end" });
 }
