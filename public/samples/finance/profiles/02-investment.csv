@@ -1,5 +1,6 @@
 target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
 annual_401k_individual_limit,monetary,24000,yearly,2027,increase,1000,,,,
+birth_year,monetary,1984,static,,,,,,,
 retirement_age,monetary,65,static,,,,,,,
 retirement_401k_at_retirement,monetary,0,yearly,2027,set,$401k,,,,
 retirement_annual_withdrawal_rate,percentage,0.04,static,,,,,,,

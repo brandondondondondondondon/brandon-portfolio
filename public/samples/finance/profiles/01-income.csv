@@ -2,4 +2,5 @@ target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weig
 job,monetary,5000,yearly,2027,increase,$job * $annual_raise,,event,,
 job,monetary,,paycheck_26,,emit,,,,,
 disability,monetary,0,static,,,,,sum,,
+birth_year,monetary,1984,static,,,,,,,
 annual_raise,percentage,0.03,yearly,2027,sample,"[0.03,0.04,0.05,0.10]",,,"[0.50,0.33,0.33,0.33]",
