@@ -54,7 +54,7 @@ export const SIMULATIONS = {
   "finance-profile": {
     label: "Financial profiles",
     renderer: "profile",
-    parameters: { file: "file", year: "number", month: "number", months: "number", seed: "number", set: "text", chart: "text", "monthly-chart": "text", breakdown: "text" },
+    parameters: { file: "file", year: "number", month: "number", months: "number", seed: "number", set: "text", chart: "text", "monthly-chart": "text", breakdown: "text", "breakdown-exclude": "text" },
     fileExtensions: { file: [".csv", ".tsv"] },
     fileChoices: { file: ["ask", PROFILE_SAMPLE] },
     calculate: validateProfileOptions,

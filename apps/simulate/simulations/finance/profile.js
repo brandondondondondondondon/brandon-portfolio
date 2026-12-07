@@ -42,7 +42,7 @@ export function parseProfileFiles(files) {
     if (table.length < 2) throw new Error(`${name}: profile needs a header and at least one row.`);
     const headers = table[0].map((header) => header.trim().toLowerCase().replace(/[\s-]+/g, "_"));
     const required = ["year", "month", "operation", "operation_type", "target", "source", "value", "default"];
-    const allowed = [...required, "target_type", "from", "condition", "id", "limit_function", "limit", "weights", "distribution", "step", "default_weight", "summary"];
+    const allowed = [...required, "target_type", "from", "condition", "id", "limit_function", "limit", "weights", "distribution", "step", "default_weight", "summary", "event"];
     if (new Set(headers).size !== headers.length || required.some((header) => !headers.includes(header))) {
       throw new Error(`${name}: profile needs unique columns ${required.join(", ")}.`);
     }
@@ -52,6 +52,7 @@ export function parseProfileFiles(files) {
       const location = `${name} row ${index + 2}`;
       if (fields.length !== headers.length) throw new Error(`${location}: column count does not match the header.`);
       const data = Object.fromEntries(headers.map((header, i) => [header, fields[i]]));
+      if (data.event && data.event !== "paycheck_26") throw new Error(`${location}: unsupported event.`);
       const year = data.year === "*" ? null : number(data.year, `${location} year`);
       const month = data.month === "*" ? null : number(data.month, `${location} month`);
       if ((year !== null && (!Number.isInteger(year) || year < 1 || year > 9999)) ||
@@ -67,15 +68,16 @@ export function parseProfileFiles(files) {
       }
       if (data.summary) {
         const [mode, factorText, ...extra] = data.summary.split(":");
-        if (!["value", "contributions", "sum"].includes(mode) || extra.length ||
+        if (!["value", "contributions", "sum", "event"].includes(mode) || extra.length ||
             (mode !== "sum" && factorText !== undefined)) {
-          throw new Error(`${location}: summary must be value, contributions, sum, or sum:factor.`);
+          throw new Error(`${location}: summary must be value, contributions, sum, sum:factor, sum:$property, or event.`);
         }
-        const factor = factorText === undefined ? 1 : number(factorText, `${location} summary factor`);
+        const source = mode === "sum" ? reference(factorText, `${location} summary`) : null;
+        const factor = factorText === undefined || source ? 1 : number(factorText, `${location} summary factor`);
         if (factor <= 0) throw new Error(`${location}: summary factor must be positive.`);
         const prior = summaries[data.target];
-        if (prior && (prior.mode !== mode || prior.factor !== factor)) throw new Error(`${location}: conflicting summaries for ${data.target}.`);
-        summaries[data.target] = { mode, factor };
+        if (prior && (prior.mode !== mode || prior.factor !== factor || prior.source !== source)) throw new Error(`${location}: conflicting summaries for ${data.target}.`);
+        summaries[data.target] = { mode, factor, source };
       }
       if (data.default !== "") {
         const initial = number(data.default, `${location} default`);
@@ -138,10 +140,22 @@ export function parseProfileFiles(files) {
     }
     if (row.operation === "transfer" && (row.from || row.source) === row.target) throw new Error(`${row.location}: transfer source and target must differ.`);
   }
+  const firstEvent = rows.findIndex((row) => row.event === "paycheck_26");
+  const lastEvent = rows.findLastIndex((row) => row.event === "paycheck_26");
+  if (firstEvent !== -1 && rows.slice(firstEvent, lastEvent + 1).some((row) => row.event !== "paycheck_26")) {
+    throw new Error("Paycheck event rows must be contiguous across profiles.");
+  }
   for (const name of Object.keys(defaults)) {
     if (!Object.hasOwn(types, name)) types[name] = "monetary";
     if (types[name] === "percentage" && summaries[name] && summaries[name].mode !== "value") {
       throw new Error(`Summary for ${name}: percentages must use value.`);
+    }
+    const source = summaries[name]?.source;
+    if (source && (!Object.hasOwn(defaults, source) || (types[source] ?? "monetary") !== "monetary")) {
+      throw new Error(`Summary for ${name}: ${source} must be a defined monetary property.`);
+    }
+    if (summaries[name]?.mode === "event" && firstEvent === -1) {
+      throw new Error(`Summary for ${name}: event summary requires paycheck event rows.`);
     }
   }
   return { rows, defaults, types, summaries };
@@ -184,6 +198,16 @@ function dependencyChart(text = "none") {
   return parts;
 }
 
+function breakdownExclusions(text = "none") {
+  if (text === "none") return [];
+  if (typeof text !== "string") throw new Error("--breakdown-exclude must be none or a list of properties.");
+  const names = text.split(",");
+  if (names.some((name) => !NAME.test(name)) || new Set(names).size !== names.length) {
+    throw new Error("--breakdown-exclude must contain unique property names.");
+  }
+  return names;
+}
+
 export function validateProfileOptions(values) {
   for (const [name, min, max] of [["year", 1, 9999], ["month", 1, 12], ["months", 1, 1200], ["seed", 0, 4294967295]]) {
     if (!Number.isInteger(values[name]) || values[name] < min || values[name] > max) throw new Error(`--${name} must be a whole number between ${min} and ${max}.`);
@@ -193,7 +217,10 @@ export function validateProfileOptions(values) {
   const chart = values.chart.split(",");
   if (chart.length > 12 || chart.some((name) => !NAME.test(name)) || new Set(chart).size !== chart.length) throw new Error("--chart must contain 1 to 12 unique property names.");
   monthlyChart(values["monthly-chart"]);
-  dependencyChart(values.breakdown);
+  const breakdown = dependencyChart(values.breakdown);
+  const excluded = breakdownExclusions(values["breakdown-exclude"]);
+  if (excluded.length && !breakdown) throw new Error("--breakdown-exclude requires --breakdown.");
+  if (breakdown?.some((name) => excluded.includes(name))) throw new Error("--breakdown-exclude cannot hide the start or end property.");
 }
 
 function weightedChoices(row) {
@@ -247,9 +274,11 @@ export function simulateProfiles(profile, options) {
     throw new Error("Monthly chart properties must all be monetary or all be percentages.");
   }
   const breakdown = dependencyChart(options.breakdown);
+  const excluded = new Set(breakdownExclusions(options["breakdown-exclude"]));
   if (breakdown) {
     for (const name of breakdown) if (!Object.hasOwn(state, name)) throw new Error(`Unknown breakdown property: ${name}.`);
   }
+  for (const name of excluded) if (!Object.hasOwn(state, name)) throw new Error(`Unknown breakdown exclusion property: ${name}.`);
   const dependencies = breakdown
     ? Object.fromEntries(Object.keys(state).map((name) => [name, new Set([name])]))
     : null;
@@ -263,8 +292,10 @@ export function simulateProfiles(profile, options) {
   const start = options.year * 12 + options.month - 1;
   const totals = Object.fromEntries(Object.keys(state).map((name) => [name, { added: 0, removed: 0 }]));
   const contributions = Object.fromEntries(Object.keys(state).map((name) => [name, { firstYear: 0, total: 0 }]));
+  const eventSums = Object.fromEntries(Object.keys(state).filter((name) => profile.summaries[name]?.mode === "event")
+    .map((name) => [name, { firstYear: 0, total: 0 }]));
   const points = [];
-  let annual = Object.create(null), lastYear = null;
+  let annual = Object.create(null), lastYear = null, firstPaycheck = true;
   for (let offset = 0; offset < options.months; offset++) {
     const serial = start + offset;
     const year = Math.floor(serial / 12), month = serial % 12 + 1;
@@ -290,7 +321,7 @@ export function simulateProfiles(profile, options) {
       if (!Number.isFinite(totals[name].added) || !Number.isFinite(totals[name].removed)) throw new Error(`Property ${name} totals are too large.`);
       state[name] = value;
     };
-    for (const { row } of [...selected.values()].sort((a, b) => a.index - b.index)) {
+    const execute = (row) => {
       const factor = row.valueReference ? state[row.valueReference] : weightedValue(row, random);
       const source = row.source === "self" ? state[row.target] : state[row.source];
       let amount = row.condition === "remaining_balance" ? state[row.from || row.source] : row.operation_type === "monetary" ? factor : source * factor / (row.operation_type === "annualized_pct" ? 12 : 1);
@@ -350,6 +381,33 @@ export function simulateProfiles(profile, options) {
         if (!Number.isFinite(tracked.total) || !Number.isFinite(tracked.firstYear)) throw new Error(`Property ${row.target} contributions are too large.`);
       }
       apply(row.target, result);
+    };
+    const active = [...selected.values()].sort((a, b) => a.index - b.index);
+    for (let index = 0; index < active.length; index++) {
+      if (!active[index].row.event) {
+        execute(active[index].row);
+        continue;
+      }
+      const eventRows = [];
+      while (index < active.length && active[index].row.event) eventRows.push(active[index++].row);
+      index--;
+      const count = month === 1 || month === 7 ? 3 : 2;
+      for (let event = 0; event < count; event++) {
+        const unset = firstPaycheck ? new Set(Object.keys(state).filter((name) => !Object.hasOwn(initial, name))) : null;
+        for (const row of eventRows) execute(row);
+        if (unset) {
+          for (const name of new Set(eventRows.map((row) => row.target))) {
+            if (unset.has(name)) initial[name] = state[name];
+          }
+          for (const name of Object.keys(eventSums)) initial[name] = state[name];
+          firstPaycheck = false;
+        }
+        for (const [name, sums] of Object.entries(eventSums)) {
+          sums.total += state[name];
+          if (offset < 12) sums.firstYear += state[name];
+          if (!Number.isFinite(sums.total) || !Number.isFinite(sums.firstYear)) throw new Error(`Property ${name} summary is too large.`);
+        }
+      }
     }
     points.push({ serial, ...state });
   }
@@ -365,16 +423,19 @@ export function simulateProfiles(profile, options) {
   if (breakdown) {
     const [from, to] = breakdown;
     if (!dependencies[to].has(from)) throw new Error(`${from} is not a first-month dependency of ${to}.`);
-    const names = [from, ...Object.keys(state).filter((name) => name !== from && name !== to && dependencies[to].has(name)), to];
+    const names = [from, ...Object.keys(state).filter((name) => name !== from && name !== to && !excluded.has(name) && dependencies[to].has(name)), to];
     breakdownValues = names.map((name) => ({ name, value: points[0][name] }));
   }
   const firstYear = Object.create(null), totalContributions = Object.create(null);
   for (const name of Object.keys(state)) {
     const summary = profile.summaries[name];
-    if (summary?.mode === "sum") {
+    if (summary?.mode === "event") {
+      firstYear[name] = eventSums[name].firstYear;
+      totalContributions[name] = eventSums[name].total;
+    } else if (summary?.mode === "sum") {
       let first = 0, total = 0;
       for (const [index, point] of points.entries()) {
-        const amount = point[name] * summary.factor;
+        const amount = point[summary.source ?? name] * summary.factor;
         total += amount;
         if (index < 12) first += amount;
       }
