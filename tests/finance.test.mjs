@@ -166,7 +166,7 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(result.points[23]["401k_contributions"], 36946);
   close(result.points[23].employer_match, 18473);
 
-  const cap = simulateProfiles(parsed, { ...options, set: "job:5000,annual_limit:1000" });
+  const cap = simulateProfiles(parsed, { ...options, set: "job:5000,annual_401k_individual_limit:1000" });
   close(cap.initial.payroll_pretax_deduction_401k, 700);
   close(cap.points[0].payroll_pretax_deduction_401k, 0);
   close(cap.points[0]["401k_contributions"], 1000);
@@ -176,7 +176,7 @@ test("career profile runs paycheck events and reports first paycheck values", as
   close(cap.points[12].employer_match, 1500);
   const expectedFirstMonth = 3 * (5000 - 365 - 0.25 * (5000 - 365) - 0.0765 * (5000 - 365) - 5) - 0.75 * 1000;
   close(cap.points[0].primary_checking, expectedFirstMonth);
-  const firstPayCap = simulateProfiles(parsed, { ...options, months: 1, set: "job:5000,annual_limit:500" });
+  const firstPayCap = simulateProfiles(parsed, { ...options, months: 1, set: "job:5000,annual_401k_individual_limit:500" });
   close(firstPayCap.initial.payroll_pretax_deduction_401k, 500);
   close(firstPayCap.firstYear.payroll_pretax_deduction_401k, 500);
   close(firstPayCap.initial.taxable_pay, 4135);
@@ -227,12 +227,12 @@ test("career profile runs paycheck events and reports first paycheck values", as
     assert.ok(breakdown.breakdown.some((item) => item.name === name));
   }
   assert.ok(!breakdown.breakdown.some((item) => item.name === "disability"));
-  assert.ok(breakdown.breakdown.some((item) => item.name === "annual_limit"));
-  const hidden = simulateProfiles(parsed, { ...options, breakdown: "income:take_home_pay", "breakdown-exclude": "annual_limit" });
-  assert.deepEqual(hidden.breakdown, breakdown.breakdown.filter(({ name }) => name !== "annual_limit"));
+  assert.ok(breakdown.breakdown.some((item) => item.name === "annual_401k_individual_limit"));
+  const hidden = simulateProfiles(parsed, { ...options, breakdown: "income:take_home_pay", "breakdown-exclude": "annual_401k_individual_limit" });
+  assert.deepEqual(hidden.breakdown, breakdown.breakdown.filter(({ name }) => name !== "annual_401k_individual_limit"));
   assert.deepEqual(hidden.points, breakdown.points);
-  const cappedWithBreakdown = simulateProfiles(parsed, { ...options, set: "job:5000,annual_limit:1000", breakdown: "income:take_home_pay" });
-  const cappedHidden = simulateProfiles(parsed, { ...options, set: "job:5000,annual_limit:1000", breakdown: "income:take_home_pay", "breakdown-exclude": "annual_limit" });
+  const cappedWithBreakdown = simulateProfiles(parsed, { ...options, set: "job:5000,annual_401k_individual_limit:1000", breakdown: "income:take_home_pay" });
+  const cappedHidden = simulateProfiles(parsed, { ...options, set: "job:5000,annual_401k_individual_limit:1000", breakdown: "income:take_home_pay", "breakdown-exclude": "annual_401k_individual_limit" });
   assert.deepEqual(cappedHidden.points, cappedWithBreakdown.points);
   close(cappedHidden.points[0]["401k_contributions"], 1000);
 });
@@ -827,12 +827,12 @@ test("account source opens the picker or loads a bundled sample and reports erro
     assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /First-month dependencies \(monetary\).*income: \$5,000\.00.*payroll_pretax_deduction_401k: \$700\.00.*take_home_pay: \$2,591\.67/);
     assert.match(dependencyView.result.children[3].getAttribute("aria-label"), /First-month dependencies \(percentage\).*401k_contribution_fraction: 14\.00%/);
     assert.match(dependencyView.result.children[4].getAttribute("aria-label"), /Profile projection.*primary_checking.*401k/);
-    assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /annual_limit/);
+    assert.match(dependencyView.result.children[2].getAttribute("aria-label"), /annual_401k_individual_limit/);
     const filteredView = makeFinanceProfile("samples/finance/profiles/example.csv", "both", {
-      set: "job:5000", chart: "primary_checking,401k", breakdown: "income:take_home_pay", "breakdown-exclude": "annual_limit"
+      set: "job:5000", chart: "primary_checking,401k", breakdown: "income:take_home_pay", "breakdown-exclude": "annual_401k_individual_limit"
     });
     await new Promise((resolve) => setImmediate(resolve));
-    assert.doesNotMatch(filteredView.result.children[2].getAttribute("aria-label"), /annual_limit/);
+    assert.doesNotMatch(filteredView.result.children[2].getAttribute("aria-label"), /annual_401k_individual_limit/);
     assert.match(filteredView.result.children[2].getAttribute("aria-label"), /take_home_pay: \$2,591\.67/);
     local.input.files = [{ name: "broken.txt", size: 1 }];
     await local.loadFiles();

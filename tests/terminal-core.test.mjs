@@ -264,14 +264,14 @@ test("discovers and validates financial simulations", async () => {
   assert.deepEqual(await terminal.completeSimulation("simulate finance/account -t=deb"), {
     value: "simulate finance/account -t=debt ", matches: ["debt"]
   });
-  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set job:10000,disability:2000 --chart take_home_pay,401k --monthly-chart income,health:change --breakdown income:take_home_pay --breakdown-exclude annual_limit");
+  const profiles = await terminal.execute("simulate finance/profile --file samples/finance/profiles/example.csv --year 2026 --months 24 --set job:10000,disability:2000 --chart take_home_pay,401k --monthly-chart income,health:change --breakdown income:take_home_pay --breakdown-exclude annual_401k_individual_limit");
   assert.equal(profiles.app, "simulate");
   assert.equal(profiles.values.set, "job:10000,disability:2000");
   assert.equal(profiles.values["monthly-chart"], "income,health:change");
   assert.equal(profiles.values.breakdown, "income:take_home_pay");
-  assert.equal(profiles.values["breakdown-exclude"], "annual_limit");
+  assert.equal(profiles.values["breakdown-exclude"], "annual_401k_individual_limit");
   assert.match((await terminal.execute("simulate help finance/profile")).output, /--breakdown-exclude/);
-  assert.match((await terminal.execute("simulate finance/profile --breakdown-exclude annual_limit")).output, /requires --breakdown/);
+  assert.match((await terminal.execute("simulate finance/profile --breakdown-exclude annual_401k_individual_limit")).output, /requires --breakdown/);
   assert.match((await terminal.execute("simulate help finance/profile")).output, /--chart/);
   assert.match((await terminal.execute("simulate finance/profile --set salary:oops")).output, /must be a number/);
   assert.match((await terminal.execute("simulate finance/profile --months 1.5")).output, /whole number/);

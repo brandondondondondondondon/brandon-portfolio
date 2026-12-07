@@ -1,5 +1,5 @@
 target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
-annual_limit,monetary,24000,yearly,2027,increase,1000,,,,
+annual_401k_individual_limit,monetary,24000,yearly,2027,increase,1000,,,,
 health_fraction,percentage,0.02,static,,,,,,,
 dental_fraction,percentage,0.002,static,,,,,,,
 vision_fraction,percentage,0.001,static,,,,,,,
@@ -14,7 +14,7 @@ payroll_pretax_deduction_insurance_health,monetary,0,,,set,$income * $health_fra
 payroll_pretax_deduction_insurance_dental,monetary,0,,,set,$income * $dental_fraction,,event,,
 payroll_pretax_deduction_insurance_vision,monetary,0,,,set,$income * $vision_fraction,,event,,
 payroll_pretax_deduction_hsa,monetary,0,,,set,$income * $hsa_contribution_fraction,,event,,
-payroll_pretax_deduction_401k,monetary,0,,,set,$income * $401k_contribution_fraction,$annual_limit,event,,
+payroll_pretax_deduction_401k,monetary,0,,,set,$income * $401k_contribution_fraction,$annual_401k_individual_limit,event,,
 payroll_deduction_roth_life_insurance,monetary,0,,,set,$income * $life_insurance_fraction,,event,,
 payroll_pretax_deductions,monetary,0,,,set,$payroll_pretax_deduction_insurance_health + $payroll_pretax_deduction_insurance_dental + $payroll_pretax_deduction_insurance_vision + $payroll_pretax_deduction_hsa + $payroll_pretax_deduction_401k,,event,,
 taxable_pay,monetary,0,,,set,$income - $payroll_pretax_deductions,,event,,

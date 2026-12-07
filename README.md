@@ -298,14 +298,14 @@ The bars can include overlapping amounts and different time periods, so they
 should not be added together. Monetary and percentage dependencies are shown
 separately. The breakdown is off by default (`--breakdown none`).
 To hide individual bars without changing the simulation or dependency tracing,
-add `--breakdown-exclude annual_limit` (or a comma-separated list). The start
+add `--breakdown-exclude annual_401k_individual_limit` (or a comma-separated list). The start
 and end properties cannot be excluded. For example:
 
 ```text
-simulate finance/profile --file samples/finance/profiles/example.csv --set job:5000 --months 360 --breakdown income:take_home_pay --breakdown-exclude annual_limit --chart primary_checking,401k,401k_contributions,401k_gains
+simulate finance/profile --file samples/finance/profiles/example.csv --set job:5000 --months 360 --breakdown income:take_home_pay --breakdown-exclude annual_401k_individual_limit --chart primary_checking,401k,401k_contributions,401k_gains
 ```
 
-The annual limit still affects contributions and remains in the property table.
+The annual 401k limit still affects contributions and remains in the property table.
 
 Alternatively, add `--monthly-chart`
 to show a separate first-month breakdown with up to 12 properties. A bare
@@ -462,7 +462,7 @@ automatic monthly income.
   Percentages are decimals: `0.03` is 3%. `from` lets one property determine
   a transfer amount while another property supplies the funds. A `value` or
   `limit` can reference another property using `$name`, such as
-  `$annual_raise` or `$annual_limit`; referenced properties need defaults.
+  `$annual_raise` or `$annual_401k_individual_limit`; referenced properties need defaults.
 - `limit_function` `maximum` or `minimum` bounds the resulting target value
   by `limit`, e.g. cap the salary after a raise. `annual_sum` caps the
   cumulative amounts of limited rows sharing an operation and target per
@@ -554,7 +554,7 @@ gross pay per paycheck. Amount properties such as
 displayed in dollars; override the fraction rather than the calculated amount.
 
 The illustrative employee 401(k) limit starts at $24,000 and rises by $1,000
-each January; set `annual_limit` to change its starting value. Contributions
+each January; set `annual_401k_individual_limit` to change its starting value. Contributions
 stop at the remaining calendar-year limit, including a partial contribution
 in the paycheck on which it is reached, and resume in January. The employer contributes
 50% of actual employee contributions. The simulation applies 401(k) growth
