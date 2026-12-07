@@ -19,11 +19,10 @@
   <main class="terminal" aria-label="Interactive terminal">
     <div class="terminal-screen">
       <div id="output" role="log" aria-live="polite" aria-relevant="additions"></div>
-      <form id="command-form" class="command-line" autocomplete="off">
+      <div class="command-line">
         <span id="prompt" class="prompt" aria-hidden="true">visitors@brandonOS:~$</span>
-        <label class="sr-only" for="command">Terminal command</label>
-        <textarea id="command" spellcheck="false" autocapitalize="off" disabled></textarea>
-      </form>
+        <div id="command-display" class="command-display"></div>
+      </div>
       <noscript>This terminal requires JavaScript. Enable it and reload the page.</noscript>
     </div>
     <footer class="terminal-footer">brandonOS <span>TYPE HELP FOR COMMANDS</span></footer>

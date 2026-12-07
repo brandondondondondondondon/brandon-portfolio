@@ -45,10 +45,10 @@ body {
 .output-line { white-space: pre-wrap; }
 .command-echo, .prompt { color: var(--accent); }
 .command-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-.command-line input, .command-line textarea { flex: 1 1 12ch; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; caret-color: var(--accent); resize: vertical; }
-.command-line textarea { align-self: flex-start; min-height: 1.5em; }
+.command-display { flex: 1 1 12ch; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; caret-color: var(--accent); white-space: pre-wrap; word-wrap: break-word; min-height: 1.5em; }
+.command-display::after { content: ""; display: inline-block; width: 0.5ch; height: 1em; background: var(--accent); animation: blink 1s infinite; }
+@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 .command-line:focus-within { outline: 1px dotted var(--border); outline-offset: 4px; }
-.command-line input:disabled, .command-line textarea:disabled { opacity: .6; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .simulation-output { margin-bottom: 1em; }

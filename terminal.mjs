@@ -1,12 +1,15 @@
 import { createTerminal } from "./terminal-core.mjs";
 
 const output = document.querySelector("#output");
-const form = document.querySelector("#command-form");
-const input = document.querySelector("#command");
+const commandDisplay = document.querySelector("#command-display");
 const prompt = document.querySelector("#prompt");
 const history = [];
 let historyIndex = 0;
 let draft = "";
+let command = "";
+let terminal = null;
+let lastCompletion = null;
+let pendingCompletion = null;
 
 function append(text, className = "output-line") {
   const line = document.createElement("p");
@@ -15,14 +18,45 @@ function append(text, className = "output-line") {
   output.append(line);
 }
 
+function updateDisplay() {
+  commandDisplay.textContent = command;
+}
+
 async function loadJSON(path) {
   const response = await fetch(new URL(`file-system/${path}`, document.baseURI));
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }
 
+async function executeCommand() {
+  if (!command.trim()) return;
+
+  const displayCommand = command.split("\n").join("\n  ");
+  append(`${prompt.textContent} ${displayCommand}`, "output-line command-echo");
+  history.push(command);
+  historyIndex = history.length;
+  draft = "";
+
+  try {
+    const result = await terminal.execute(command);
+    if (result.clear) output.replaceChildren();
+    if (result.output) append(result.output);
+    prompt.textContent = `visitors@brandonOS:${terminal.location()}$`;
+    if (result.app === "simulate") {
+      const { appendSimulation } = await import("./apps/simulate/ui.js");
+      appendSimulation(output, result.simulation.type, result.values, result.options, result.simulation);
+    }
+  } catch (error) {
+    append(`Terminal error: ${error.message}`);
+  }
+
+  command = "";
+  lastCompletion = null;
+  updateDisplay();
+  output.scrollIntoView({ block: "end" });
+}
+
 async function start() {
-  let terminal;
   try {
     terminal = createTerminal(await loadJSON("index.json"), loadJSON);
   } catch (error) {
@@ -32,109 +66,113 @@ async function start() {
 
   const home = await terminal.execute("pwd");
   append(`brandonOS\nSession: visitors | Home: ${home.output}\nFilesystem: simulated, read-only\nType 'help' for available commands.`);
-  input.disabled = false;
+
   document.addEventListener("click", (event) => {
-    if (event.target !== input && !event.target.closest("simulation-player, audio-profile, account-profile, finance-profile") && !input.disabled && window.getSelection()?.isCollapsed !== false) {
-      input.focus({ preventScroll: true });
-    }
-  });
-  let lastCompletion = null;
-  let pendingCompletion = null;
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    input.disabled = true;
-    if (pendingCompletion) await pendingCompletion;
-    const command = input.value;
-    input.value = "";
-    lastCompletion = null;
-    if (command.trim()) {
-      history.push(command);
-      historyIndex = history.length;
-      draft = "";
-    }
-    append(`${prompt.textContent} ${command}`, "output-line command-echo");
-    try {
-      const result = await terminal.execute(command);
-      if (result.clear) output.replaceChildren();
-      if (result.output) append(result.output);
-      prompt.textContent = `visitors@brandonOS:${terminal.location()}$`;
-      if (result.app === "simulate") {
-        const { appendSimulation } = await import("./apps/simulate/ui.js");
-        appendSimulation(output, result.simulation.type, result.values, result.options, result.simulation);
-      }
-    } catch (error) {
-      append(`Terminal error: ${error.message}`);
-    } finally {
-      input.disabled = false;
-      input.focus();
-      form.scrollIntoView({ block: "nearest" });
+    if (!event.target.closest("simulation-player, audio-profile, account-profile, finance-profile") && window.getSelection()?.isCollapsed !== false) {
+      commandDisplay.focus({ preventScroll: true });
     }
   });
 
-  function applyCompletion(original, result) {
-    if (input.value !== original || input.selectionStart !== original.length || input.selectionEnd !== original.length) return;
-    if (!result.matches.length) {
-      lastCompletion = null;
-      return;
+  document.addEventListener("keydown", async (event) => {
+    // Don't capture input from form fields, file pickers, etc.
+    if (event.target !== document.documentElement && event.target !== document.body && event.target !== output && event.target !== commandDisplay) {
+      if (event.target.closest("input, textarea, [contenteditable]")) return;
     }
-    if (lastCompletion === input.value && result.matches.length > 1 && result.value === input.value) {
-      append(`${prompt.textContent} ${input.value}`, "output-line command-echo");
-      append(result.matches.join("  "));
-      form.scrollIntoView({ block: "nearest" });
-    }
-    input.value = result.value;
-    lastCompletion = result.value;
-  }
 
-  input.addEventListener("keydown", async (event) => {
-    if (event.key === "Enter" && event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
-      // Ctrl+Enter submits the form
+    if (event.key === "Enter") {
       event.preventDefault();
-      form.requestSubmit();
-      return;
-    }
-    if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
-      const original = input.value;
+      // Check if line ends with backslash (continuation)
+      const lines = command.split("\n");
+      const lastLine = lines[lines.length - 1];
+      const hasBackslash = lastLine.trimEnd().endsWith("\\");
+      
+      if (!hasBackslash || event.ctrlKey) {
+        // Submit on: plain Enter for single line, Ctrl+Enter even with backslash
+        // Remove trailing backslash if present
+        if (command.endsWith("\\")) {
+          command = command.slice(0, -1).trimEnd();
+        }
+        await executeCommand();
+      } else {
+        // Add newline for continuation
+        command += "\n";
+        updateDisplay();
+      }
+    } else if (event.key === "Backspace") {
+      event.preventDefault();
+      command = command.slice(0, -1);
+      lastCompletion = null;
+      updateDisplay();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (historyIndex > 0) {
+        if (historyIndex === history.length) draft = command;
+        command = history[--historyIndex];
+        lastCompletion = null;
+        updateDisplay();
+      }
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (historyIndex < history.length) {
+        historyIndex++;
+        command = historyIndex === history.length ? draft : history[historyIndex];
+        lastCompletion = null;
+        updateDisplay();
+      }
+    } else if (event.key === "Tab" && command.length > 0 && !command.endsWith(" ")) {
+      event.preventDefault();
+      lastCompletion = null;
+      const original = command;
+      
       if (/^\s*simulate\s+/.test(original)) {
-        event.preventDefault();
         const previous = pendingCompletion;
         const completion = (async () => {
           if (previous) await previous;
-          if (input.value !== original || input.selectionStart !== original.length || input.selectionEnd !== original.length) return;
+          if (command !== original) return;
           try {
-            applyCompletion(original, await terminal.completeSimulation(original));
+            const result = await terminal.completeSimulation(original);
+            if (result.matches.length) {
+              command = result.value;
+              updateDisplay();
+              if (result.matches.length > 1) {
+                append(`${prompt.textContent} ${command}`, "output-line command-echo");
+                append(result.matches.join("  "));
+                output.scrollIntoView({ block: "end" });
+              }
+            }
           } catch (error) {
             append(`simulate: completion failed: ${error.message}`);
-            lastCompletion = null;
           }
         })();
         pendingCompletion = completion;
         await completion;
         if (pendingCompletion === completion) pendingCompletion = null;
-        return;
+      } else {
+        const result = terminal.complete(original);
+        if (result.matches.length) {
+          command = result.value;
+          updateDisplay();
+          if (result.matches.length > 1) {
+            append(`${prompt.textContent} ${command}`, "output-line command-echo");
+            append(result.matches.join("  "));
+            output.scrollIntoView({ block: "end" });
+          }
+        }
       }
-      const result = terminal.complete(original);
-      if (!result.matches.length) {
-        lastCompletion = null;
-        return;
-      }
+    } else if (event.key === "Control" || event.key === "Shift" || event.key === "Alt" || event.key === "Meta") {
+      // Ignore modifier keys
+      return;
+    } else if (event.key.length === 1) {
+      // Add printable character
       event.preventDefault();
-      applyCompletion(original, result);
-    } else if (event.key === "ArrowUp" && historyIndex > 0) {
-      event.preventDefault();
+      command += event.key;
       lastCompletion = null;
-      if (historyIndex === history.length) draft = input.value;
-      input.value = history[--historyIndex];
-    } else if (event.key === "ArrowDown" && historyIndex < history.length) {
-      event.preventDefault();
-      lastCompletion = null;
-      historyIndex++;
-      input.value = historyIndex === history.length ? draft : history[historyIndex];
-    } else {
-      lastCompletion = null;
+      updateDisplay();
     }
   });
-  input.addEventListener("input", () => { lastCompletion = null; });
+
+  updateDisplay();
+  output.scrollIntoView({ block: "end" });
 }
 
 start();
