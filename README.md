@@ -247,11 +247,12 @@ The bundled [example.csv](public/samples/finance/profiles/example.csv) contains
 all the career behaviors in one file. Run this in the brandonOS terminal:
 
 ```text
-simulate finance/profile --file samples/finance/profiles/example.csv --set income:5000 --months 360 --seed 1 --breakdown income:take_home_pay --chart primary_checking,401k,401k_contributions,401k_gains
+simulate finance/profile --file samples/finance/profiles/example.csv --set job:10000,disability:0 --months 360 --seed 1 --breakdown income:take_home_pay --chart primary_checking,401k,401k_contributions,401k_gains
 ```
 
-This sets gross income to $5,000 per paycheck and runs 360 months (30 years).
-Change `income:5000` to your gross paycheck amount. To edit the behaviors,
+This sets gross monthly job income to $10,000, monthly disability income to
+$0, and runs 360 months (30 years). Change `job` and `disability` to your
+monthly amounts. To edit the behaviors,
 download the CSV, make your changes, and use `--file ask` to select your copy.
 Only the bundled example path can be used directly for `finance/profile`;
 other local files must be selected through the picker.
@@ -260,17 +261,17 @@ other local files must be selected through the picker.
 
 Download these files into the same local folder:
 
-1. [01-income.csv](public/samples/finance/profiles/01-income.csv) defines paycheck
-  income, raises, and monthly income.
+1. [01-income.csv](public/samples/finance/profiles/01-income.csv) defines job
+  and disability income, raises, and annual and paycheck equivalents for the job.
 2. [02-investment.csv](public/samples/finance/profiles/02-investment.csv) defines
-  paycheck deductions, monthly contribution totals, the employer match, and 401(k) growth.
-3. [03-checking.csv](public/samples/finance/profiles/03-checking.csv) transfers
-  the combined take-home pay to checking.
+  monthly deductions, contribution totals, the employer match, and 401(k) growth.
+3. [03-checking.csv](public/samples/finance/profiles/03-checking.csv) adds
+  job take-home pay and disability income to checking.
 
 Run the following command and select all three files together in the picker:
 
 ```text
-simulate finance/profile --file ask --set income:5000 --months 360 --seed 1 --breakdown income:take_home_pay --chart primary_checking,401k,401k_contributions,401k_gains
+simulate finance/profile --file ask --set job:10000,disability:0 --months 360 --seed 1 --breakdown income:take_home_pay --chart primary_checking,401k,401k_contributions,401k_gains
 ```
 
 With the same inputs and seed, these profiles reproduce the single-file example.
@@ -380,48 +381,53 @@ automatic monthly income.
   column uses the same sum over all simulated months. Percentages use `value`
   only. Conflicting rules for a property are rejected.
 
-The bundled career example starts with a fictional $5,000 gross paycheck
-(`income`) paid twice a month, and a $100,000 401(k). Each January from 2027,
-it samples a 3%, 4%, 5%, or 10% raise using the CSV weights; the resulting
-paycheck is capped at $7,500. An overridden starting income above that ceiling
-is clipped when a raise occurs.
-The example marks paycheck properties with `summary=sum:2`, monthly amounts
-with `summary=sum`, and cumulative deduction trackers with
-`summary=contributions`. Thus the default first year shows $120,000 of income
-and $3,000 of health contributions, rather than adding health's running balance
-12 times. Retirement balances remain end-of-period values.
+The bundled career example starts with fictional monthly gross job income
+(`job`) of $10,000, monthly disability income of $0, and a $100,000 401(k).
+`income` comes from `job`, `monthly_income` is the job's monthly income, and
+`annual_income` is `monthly_income * 12`, defined in the income CSV. Each
+January from 2027, job income receives a sampled 3%, 4%, 5%, or 10% raise and
+is capped at $15,000 per month; an overridden starting job income above the
+cap is clipped when a raise occurs. Disability income has no automatic raise.
 
-The first paycheck illustrates the calculation:
+The first month illustrates the job's payroll calculation:
 
-- `pretax_deductions` is $242.50: $125 health, $12.50 dental, $5 vision,
-  and $100 HSA. That leaves $4,757.50 in `taxable_pay`.
+- `pretax_deductions` is $485: $250 health, $25 dental, $10 vision, and
+  $200 HSA. That leaves $9,515 in `taxable_pay`.
 - Income tax is 25% of taxable pay; Social Security and Medicare are 6.2%
   and 1.45%. The Roth contribution does not reduce taxable pay.
-- `roth_deductions` is 14% of gross income, or $700, after tax. Life insurance
-  costs another $7.50 after tax.
-- `take_home_pay` is $2,496.68 per paycheck after all those deductions.
+- `roth_deductions` is $2,000 after tax, and life insurance is $15.
+- `take_home_pay` is $4,393.35 after all deductions. Dividing the monthly
+  amounts by two gives a $5,000 gross and $2,196.68 take-home paycheck.
 
-`monthly_income`, `monthly_pretax_deductions`, `monthly_roth_deductions`, and
-`monthly_take_home_pay` are twice the corresponding paycheck amounts. The
-monthly breakdown can also show `health:change` and
+The paycheck values are monthly job totals divided equally by two, not a model
+of an actual pay schedule. Disability income is added directly to
+`primary_checking` each month and is not included in job income, payroll
+deductions, or `annual_income`. The example assumes the amount entered is the
+amount deposited; it does not calculate any taxes or withholding on disability
+income. Actual tax treatment depends on the benefit and circumstances.
+The monthly breakdown can also show `health:change` and
 `401k_contributions:change` for that month's contributions. `health`, `dental`,
 `vision`, `hsa`, `income_tax`, `social_security`, `medicare`, and
 `life_insurance` are cumulative tracking totals, not additional income.
 HSA contributions have no modeled investment growth or withdrawals.
 
-The `annual_income`, `annual_pretax_deductions`, `annual_roth_deductions`, and
-`annual_take_home_pay` properties accumulate monthly amounts and reset each
-January. They are calendar-year-to-date totals, not annualized estimates; a
-simulation starting midyear includes only months simulated. Monthly take-home
-pay is added to `primary_checking`. Fixed deductions may be unaffordable at low
-incomes; edit them for your situation.
+`annual_income` is an annualized run rate, not year-to-date income. Its
+first-year and total-contributions table values sum the actual simulated
+monthly income, even when a raise changes the run rate during the year.
+`annual_pretax_deductions`, `annual_roth_deductions`, and
+`annual_take_home_pay` are calendar-year-to-date totals that reset in January.
+Monthly take-home pay is added to `primary_checking`.
 
-Employee Roth 401(k) contributions are limited to an illustrative $24,000 per
-year, increasing by $1,000 each January. The employer contributes 50% of the
-actual employee contribution. If the cap is reached partway through a month,
-the remaining contribution is split equally between the two paychecks; actual
-payroll systems may allocate it differently. The simulation advances monthly
-and applies 401(k) growth once after the monthly contribution.
+The example spreads the illustrative $24,000 annual Roth 401(k) limit evenly
+over 12 months. The limit rises by $1,000 each January; set `annual_limit` to
+change its starting value, or use `--set 401k_contribution_fraction:0.5` to
+contribute half of the modeled limit. A fraction above 1 reaches the annual cap
+early. The employer contributes 50% of actual employee contributions. The
+simulation applies 401(k) growth once after each monthly contribution. A
+simulation starting midyear does not replay earlier contributions. Fixed
+deductions and contributions may be unaffordable at low incomes. If taxable pay
+or take-home pay is negative, the example reports an error rather than
+projecting a shortfall; adjust the assumptions for your situation.
 
 The 401(k) earns an illustrative 0.75% monthly return after contributions.
 `401k_contributions` tracks employee contributions, `employer_match` tracks

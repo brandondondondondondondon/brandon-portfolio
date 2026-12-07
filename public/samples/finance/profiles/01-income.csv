@@ -1,5 +1,9 @@
 year,month,operation,operation_type,target,target_type,source,value,condition,default,from,limit_function,limit,id,weights,distribution,summary
-2026,1,set,monetary,income,monetary,self,5000,,5000,,,,,,,sum:2
+2026,1,set,monetary,job,monetary,self,10000,,10000,,,,,,,sum
+2026,1,set,monetary,disability,monetary,self,0,,0,,,,,,,sum
 2027,1,sample,monetary,annual_raise,percentage,self,"[0.03,0.04,0.05,0.10]",,0.03,,,,,"[0.50,0.33,0.33,0.33]",exact,
-2027,1,increase,percentage,income,monetary,income,$annual_raise,,,,maximum,7500,,,,
-*,*,set,percentage,monthly_income,monetary,income,2,,0,,,,,,,sum
+2027,1,increase,percentage,job,monetary,job,$annual_raise,,,,maximum,15000,,,,
+*,*,set,percentage,income,monetary,job,1,,0,,,,,,,sum
+*,*,set,percentage,monthly_income,monetary,income,1,,0,,,,,,,sum
+*,*,set,percentage,annual_income,monetary,monthly_income,12,,0,,,,,,,sum:0.08333333333333333
+*,*,set,percentage,paycheck_income,monetary,monthly_income,0.5,,0,,,,,,,sum:2
