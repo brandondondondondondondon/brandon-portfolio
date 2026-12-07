@@ -54,15 +54,15 @@ export function createSimulationCommand({ resolve, readFile, isPathError, finish
         }
         const [flag, ...attached] = token.split("=");
         const option = options.find((item) => flag === `--${item.name}` || (item.short && flag === `-${item.short}`));
-        if (!option || attached.length > 1 || used.has(option.name)) return { value: input, matches: [] };
-        used.add(option.name);
+        if (!option || attached.length > 1 || (option.name !== "file" && used.has(option.name))) return { value: input, matches: [] };
+        if (option.name !== "file") used.add(option.name);
         if (!attached.length) expecting = option;
       }
       const equals = fragment.indexOf("=");
       if (!expecting && equals !== -1) {
         const flag = fragment.slice(0, equals);
         expecting = options.find((item) => flag === `--${item.name}` || (item.short && flag === `-${item.short}`));
-        if (!expecting || used.has(expecting.name)) return { value: input, matches: [] };
+        if (!expecting || (expecting.name !== "file" && used.has(expecting.name))) return { value: input, matches: [] };
       }
       const valueFragment = equals !== -1 && expecting ? fragment.slice(equals + 1) : fragment;
       const prefix = input.slice(0, input.length - valueFragment.length);

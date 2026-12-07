@@ -62,7 +62,7 @@ export function simulationParameters(simulation, flags) {
     const option = Object.hasOwn(OUTPUT_OPTIONS, optionName) ? OUTPUT_OPTIONS[optionName] : null;
     if ((!parameter && !option) || attached.length > 1) throw new Error(`Unknown option: ${flags[index]}`);
     const name = parameter?.name ?? optionName;
-    if (seen.has(name)) throw new Error(`Duplicate option: ${flag}`);
+    if (parameter?.type !== "file" && seen.has(name)) throw new Error(`Duplicate option: ${flag}`);
     seen.add(name);
     const raw = attached.length ? attached[0] : flags[++index];
     if (option) {
@@ -78,7 +78,13 @@ export function simulationParameters(simulation, flags) {
       }
     } else if (parameter.type === "file") {
       validateFileChoice(simulation, parameter, raw, flag);
-      values[name] = raw;
+      if (Array.isArray(values[name])) {
+        values[name].push(raw);
+      } else if (values[name] && values[name] !== "ask") {
+        values[name] = [values[name], raw];
+      } else {
+        values[name] = raw;
+      }
     } else if (parameter.type === "choice") {
       if (!parameter.choices.includes(raw)) throw new Error(`${flag} must be one of: ${parameter.choices.join(", ")}`);
       values[name] = raw;

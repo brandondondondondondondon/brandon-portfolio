@@ -159,6 +159,44 @@ The profile includes retirement age and 4% rule withdrawal modeling:
 
 The 4% rule calculates withdrawals as: `portfolio_balance × 0.04 / 12 = monthly_income`
 
+**Historical + Projection Example:**
+
+Combine historical salary data with projection formulas for realistic lifetime planning:
+
+```text
+simulate finance/profile \
+  --file samples/finance/profiles/historical.csv \
+  --file samples/finance/profiles/example.csv \
+  --year 2002 \
+  --months 840 \
+  --checkin-interval 12 \
+  --chart 401k,primary_checking,retirement_monthly_withdrawal
+```
+
+This shows:
+- **Ages 18-26 (2002-2026):** Actual historical salary progression from `historical.csv`
+- **Ages 26+ (2026-2072):** Projected with 3% annual raises and 401k growth from `example.csv`
+- **Age 65 (2049):** Automatic retirement transition; withdrawals begin
+- **Lifetime view:** 70 years from age 18 through retirement at 65 and beyond
+
+**Create your own historical profile** (`samples/finance/profiles/historical.csv`):
+
+```csv
+target,type,default,trigger,start_year,operation,formula,annual_cap,summary,weights,kind
+job,monetary,30000,yearly,2002,set,30000,,event,,
+job,monetary,,yearly,2003,set,31500,,event,,
+job,monetary,,yearly,2004,set,33000,,event,,
+job,monetary,,yearly,2010,set,42000,,event,,
+job,monetary,,yearly,2015,set,55000,,event,,
+job,monetary,,yearly,2020,set,60000,,event,,
+job,monetary,,yearly,2026,set,65000,,event,,
+job,monetary,,paycheck_26,,emit,,,,,
+```
+
+Then use both files to see your complete financial picture from age 18 through retirement!
+
+**Single-file retirement planning:**
+
 Plan your retirement with realistic projections:
 
 ```text

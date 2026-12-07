@@ -19,7 +19,7 @@ class FinanceProfile extends HTMLElement {
     this.status.setAttribute("aria-live", "polite");
     this.result = document.createElement("div");
     this.append(this.status, this.result);
-    if (this.values.file !== "ask") {
+    if (this.values.file !== "ask" && (!Array.isArray(this.values.file) || this.values.file.length)) {
       this.loadSample();
       return;
     }
@@ -60,11 +60,17 @@ class FinanceProfile extends HTMLElement {
 
   async loadSample() {
     await this.load(async () => {
-      if (this.values.file !== PROFILE_SAMPLE) throw new Error("Unknown bundled profile.");
-      const response = await fetch(new URL(PROFILE_SAMPLE, document.baseURI));
-      if (!response.ok) throw new Error(`Unable to load bundled profile (HTTP ${response.status}).`);
-      return [{ name: PROFILE_SAMPLE, text: await response.text() }];
-    }, "Loading bundled profile...", "Bundled profile analyzed.");
+      const files = Array.isArray(this.values.file) ? this.values.file : [this.values.file];
+      const results = [];
+      for (const file of files) {
+        if (file === "ask") continue;
+        const response = await fetch(new URL(file, document.baseURI));
+        if (!response.ok) throw new Error(`Unable to load bundled profile ${file} (HTTP ${response.status}).`);
+        results.push({ name: file, text: await response.text() });
+      }
+      if (!results.length) throw new Error("No bundled profiles available.");
+      return results;
+    }, "Loading bundled profile...", Array.isArray(this.values.file) && this.values.file.length > 1 ? "Bundled profiles analyzed." : "Bundled profile analyzed.");
   }
 
   async load(read, loading, success) {
