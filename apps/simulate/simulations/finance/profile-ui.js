@@ -159,6 +159,14 @@ class FinanceProfile extends HTMLElement {
             th.setAttribute("scope", "col");
             header.append(th);
           }
+          const individualHeader = document.createElement("th");
+          individualHeader.textContent = "Individual/paycheck";
+          individualHeader.setAttribute("scope", "col");
+          header.append(individualHeader);
+          const employerHeader = document.createElement("th");
+          employerHeader.textContent = "Employer/paycheck";
+          employerHeader.setAttribute("scope", "col");
+          header.append(employerHeader);
           checkinTable.append(header);
           for (const checkin of simulation.checkins) {
             const row = document.createElement("tr");
@@ -172,6 +180,12 @@ class FinanceProfile extends HTMLElement {
               cell.textContent = format(value);
               row.append(cell);
             }
+            const individualCell = document.createElement("td");
+            individualCell.textContent = money(checkin.individualContribution);
+            row.append(individualCell);
+            const employerCell = document.createElement("td");
+            employerCell.textContent = money(checkin.employerContribution);
+            row.append(employerCell);
             checkinTable.append(row);
           }
           this.result.append(checkinTable);

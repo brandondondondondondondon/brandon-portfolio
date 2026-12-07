@@ -527,13 +527,26 @@ export function simulateProfiles(profile, options) {
     const intervalMonths = options["checkin-interval"] * 12;
     for (let month = intervalMonths; month < options.months; month += intervalMonths) {
       if (month < points.length) {
-        checkins.push({ month, year: options["checkin-interval"] * Math.ceil(month / intervalMonths), point: points[month] });
+        checkins.push({ 
+          month, 
+          year: options["checkin-interval"] * Math.ceil(month / intervalMonths), 
+          point: points[month],
+          individualContribution: points[month].payroll_pretax_deduction_401k ?? 0,
+          employerContribution: points[month].employer_match ?? 0
+        });
       }
     }
     if (points.length > 0) {
       const lastMonth = points.length - 1;
       const lastYear = Math.floor(lastMonth / 12);
-      checkins.push({ month: lastMonth, year: lastYear, point: points[lastMonth], isFinal: true });
+      checkins.push({ 
+        month: lastMonth, 
+        year: lastYear, 
+        point: points[lastMonth], 
+        isFinal: true,
+        individualContribution: points[lastMonth].payroll_pretax_deduction_401k ?? 0,
+        employerContribution: points[lastMonth].employer_match ?? 0
+      });
     }
   }
   
