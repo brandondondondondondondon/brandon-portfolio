@@ -90,7 +90,7 @@ async function start() {
     if (event.key === "Enter" && event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
       // Ctrl+Enter submits the form
       event.preventDefault();
-      form.dispatchEvent(new Event("submit"));
+      form.requestSubmit();
       return;
     }
     if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
